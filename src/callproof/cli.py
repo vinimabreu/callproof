@@ -1,6 +1,6 @@
 """callproof: scripted phone calls against a voice agent, scored on what it did, not on what it said.
 
-    callproof demo                                   # offline proof: the checks catch eight broken agents
+    callproof demo                                   # offline proof: the checks catch ten broken agents
     callproof scenarios                              # the bundled scenarios and the bug each one targets
     callproof run --agent rule                       # drive the offline rule agent
     callproof run --agent chat --model MODEL         # drive a real model (OpenAI-compatible endpoint)
@@ -150,7 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"callproof {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("demo", help="prove the checks catch eight broken agents (offline)", allow_abbrev=False,
+    sub.add_parser("demo", help="prove the checks catch ten broken agents (offline)", allow_abbrev=False,
                    parents=[common])
 
     s = sub.add_parser("scenarios", help="list scenarios and the bug each one targets", allow_abbrev=False,

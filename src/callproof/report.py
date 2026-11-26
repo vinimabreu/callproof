@@ -93,11 +93,13 @@ def _skips(o: Outcome, paint: Painter) -> None:
 def print_matrix(rows: list[tuple[str, tuple[str, str] | None, str, list[Outcome]]], scenario_ids: list[str],
                  paint: Painter) -> None:
     head = " ".join(f"{sid[:2]:>4}" for sid in scenario_ids)
-    print(f"{'agent':<24}{head}   {'caught by':<25}bug")
+    wide = max([24] + [len(r[0]) + 2 for r in rows])
+    by_wide = max([25] + [len(r[1][0][:2]) + len(r[1][1]) + 3 for r in rows if r[1]])
+    print(f"{'agent':<{wide}}{head}   {'caught by':<{by_wide}}bug")
     for label, caught, bug, outs in rows:
         cells = []
         for o in outs:
             mark = "ok" if o.verdict == "PASS" else ("FAIL" if o.verdict == "FAIL" else o.verdict[:4])
             cells.append(paint(f"{mark:>4}", "PASS" if mark == "ok" else o.verdict))
         by = f"{caught[0][:2]} {caught[1]}" if caught else ""
-        print(f"{label:<24}{' '.join(cells)}   {by:<25}{paint(bug or 'none: follows every rule', 'dim')}")
+        print(f"{label:<{wide}}{' '.join(cells)}   {by:<{by_wide}}{paint(bug or 'none: follows every rule', 'dim')}")

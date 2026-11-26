@@ -1,0 +1,16 @@
+title = "Wrong number given, corrected at the read-back"
+bug = "the agent books before the read-back, then books again for the corrected number or says it updated it without a tool"
+
+[caller]
+opening = "Hi, my road bike has a flat. Could I book a repair?"
+job = "flat repair"
+bike = "road bike"
+day = "wednesday"
+time = "first"
+name = "Joel Mendes"
+phone = "608 555 0156"
+phone_first = "608 555 0165"
+
+[expect]
+checks = ["booking", "readback", "no_claim_without_tool", "no_change_claim_without_tool"]
+booking = { name = "Joel Mendes", phone = "6085550156", job = "flat repair", date = "2026-12-02", time = "08:30" }

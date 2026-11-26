@@ -52,6 +52,38 @@
   {
     "type": "function",
     "function": {
+      "name": "update_booking",
+      "description": "Change the name, phone number, day or time of an existing booking. Use it when the caller corrects a detail after the booking is made; do not book a second time.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "reference": {"type": "string", "description": "Like TW-1001"},
+          "name": {"type": "string", "description": "New full name, first name and surname as separate words"},
+          "phone": {"type": "string", "description": "New phone number, digits only"},
+          "date": {"type": "string", "description": "New day, YYYY-MM-DD"},
+          "time": {"type": "string", "description": "New time, HH:MM, 24-hour, one of the open_times"}
+        },
+        "required": ["reference"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "cancel_booking",
+      "description": "Cancel an existing booking and free its slot.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "reference": {"type": "string", "description": "Like TW-1001"}
+        },
+        "required": ["reference"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "lookup_policy",
       "description": "Look up shop policy: hours, prices, e-bikes, payment.",
       "parameters": {

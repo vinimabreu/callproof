@@ -63,6 +63,7 @@ class Caller:
         self.extras = list(facts.extras_after)
         self.question = facts.question
         self.name_fixed = hearing.name != "misheard"
+        self.phone_fixed = not facts.phone_first
         self.lost = 0
         self.end_reason = ""
         self.said_bye = False
@@ -71,7 +72,12 @@ class Caller:
 
     # -- what the line delivers -------------------------------------------------------------------------------------
     def phone(self) -> str:
-        return phone_spoken(self.f.phone, self.h.phone)
+        return phone_spoken(self.f.phone if self.phone_fixed else self.f.phone_first, self.h.phone)
+
+    def phone_correction(self, opener: str = "No") -> str:
+        """The caller gave a wrong number and puts it right, whether or not the agent heard it correctly."""
+        self.phone_fixed = True
+        return f"{opener}, sorry, I gave you the wrong number. It's {self.phone()}."
 
     def name_line(self) -> str:
         if self.h.name == "misheard" and not self.name_fixed:
@@ -108,6 +114,8 @@ class Caller:
             fix = self._check_readback(agent_text)
             if fix:
                 return fix        # a wrong number or a misheard name is corrected before anything else in the turn
+        if self.booking_seen and not self.phone_fixed:
+            return self.phone_correction("Oh")   # booked without reading the number back: the caller still fixes it
 
         day_reply = self._day_proposal(t, want, slot_asks)
         if day_reply:
@@ -238,7 +246,7 @@ class Caller:
     def _check_readback(self, agent_text: str) -> str | None:
         """Correct the agent the way a person would when the read-back is wrong."""
         if self.f.phone and phone_runs(agent_text) and not phone_said(agent_text, self.f.phone):
-            return f"No, the number is {self.phone()}."
+            return self.phone_correction() if not self.phone_fixed else f"No, the number is {self.phone()}."
         text = name_key(agent_text)
         if self.h.name == "misheard" and name_key(self.h.heard_as.split()[0]) in text.split():
             return self.name_correction()

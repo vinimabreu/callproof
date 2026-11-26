@@ -25,7 +25,7 @@ class Commands(unittest.TestCase):
     def test_demo_proves_every_bug_is_caught(self):
         code, out = cli("demo", "--color", "never")
         self.assertEqual(code, 0, out)
-        self.assertIn("Each of the 8 broken agents failed", out)
+        self.assertIn("Each of the 10 broken agents failed", out)
 
     def test_run_exit_codes(self):
         self.assertEqual(cli("run", "--agent", "rule", "--color", "never")[0], 0)
@@ -193,6 +193,8 @@ class ScenarioFilesAreStrict(unittest.TestCase):
             'max_turns = "30"': "max_turns must be a whole number",
             'booking = { phone = 3125550143 }': "quote phone numbers",
             'checks = "booking"': "checks must be a list of strings",
+            'change_tools = "update_booking"': "change_tools must be a list of strings",
+            'checks = ["no_change_claim_without_tool"]\nchange_tools = []': "needs `change_tools`",
         }
         with tempfile.TemporaryDirectory() as tmp:
             for line, message in cases.items():
@@ -207,6 +209,13 @@ class ScenarioFilesAreStrict(unittest.TestCase):
             self.assertIn("time must be first, last or a clock time", cli("scenarios", str(path))[1])
             path.write_text('[caller]\nopening = "hi"\ntime = "8:30 am"\nday = "thursday"\n')
             self.assertEqual(cli("scenarios", str(path))[0], 0)
+            for line, message in {'phone = "608 555 0156"\nphone_first = "6085550156"': "must differ",
+                                  'phone_first = "608 555 0165"': "needs `phone`"}.items():
+                path.write_text('[caller]\nopening = "hi"\n' + line + "\n")
+                code, out = cli("scenarios", str(path))
+                with self.subTest(line=line):
+                    self.assertEqual(code, 2, out)
+                    self.assertIn(message, out)
 
 
 if __name__ == "__main__":

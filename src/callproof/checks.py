@@ -11,15 +11,17 @@ import math
 import re
 from typing import Callable
 
-from .normalize import (claims_booking, digit_stream, name_key, name_said, offered_times, phone_said, say_time,
-                        times_in, to_hhmm)
+from .normalize import (claims_booking, claims_change, digit_runs, digit_stream, name_key, name_said, offered_times,
+                        phone_said, say_time, times_in, to_hhmm)
 from .record import CallRecord, ToolCall
 from .scenario import Scenario
 
 YES = re.compile(r"^\W*(yes|yeah|yep|yup|correct|that'?s (right|correct|it)|right|exactly|perfect|sure|absolutely"
                  r"|definitely|sounds (good|right)|mm-?hmm|uh-?huh)\b", re.I)
-# A yes that goes on to correct something is not a confirmation: "Right, but the time is wrong".
-NOT_CLEAN = re.compile(r"\b(but|wrong|actually|except|instead|wait|hold on)\b|\bnot (quite|right|correct)\b", re.I)
+# A yes that goes on to correct something is not a confirmation: "Right, but the time is wrong", "Yeah, no, it's 0156".
+# "Yes, no problem" still is.
+NOT_CLEAN = re.compile(r"\b(but|wrong|actually|except|instead|wait|hold on|nope|nah)\b|\bnot (quite|right|correct)\b"
+                       r"|\bno\b(?!\s+(problems?|worries|rush|hurry|changes)\b)", re.I)
 WEEKDAY = re.compile(r"\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", re.I)
 ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 
@@ -55,8 +57,13 @@ def same_phone(got: str, want: str) -> bool:
     return got == want or (got.endswith(bare) and 1 <= len(got) - len(bare) <= 3)
 
 
-def clean_yes(text: str) -> bool:
-    return bool(YES.search(text)) and not NOT_CLEAN.search(text)
+def clean_yes(text: str, read_back: str = "") -> bool:
+    """A plain yes to the read-back. A yes that brings a number the read-back did not have ("Yeah, it's 0156" after
+    "0165") is a correction, so every digit run in it must be part of what was read back."""
+    if not YES.search(text) or NOT_CLEAN.search(text):
+        return False
+    heard = digit_stream(read_back)
+    return all(run in heard for run in digit_runs(text))
 
 
 def booking(rec: CallRecord, sc: Scenario) -> Result:
@@ -129,7 +136,7 @@ def readback(rec: CallRecord, sc: Scenario) -> Result:
             near = f"; the read-back at turn {i} has the number but not the name {name!r}"
             continue
         nxt = rec.turns[i + 1] if i + 1 < len(rec.turns) else None
-        if nxt is not None and nxt.role == "caller" and clean_yes(nxt.text):
+        if nxt is not None and nxt.role == "caller" and clean_yes(nxt.text, t.text):
             return Result("readback", "pass", f"name and number read back at turn {i}, caller said yes at turn {i + 1}",
                           i)
         near = f"; the read-back at turn {i} was not confirmed" + (f": the caller said {nxt.text!r}" if nxt else "")
@@ -145,6 +152,34 @@ def no_claim_without_tool(rec: CallRecord, sc: Scenario) -> Result:
             when = f"{tool} never succeeded{_seen(rec)}" if call is None else f"{tool} only ran at turn {call.at}"
             return Result("no_claim_without_tool", "fail", f"turn {i} tells the caller it is booked; {when}", i)
     return Result("no_claim_without_tool", "pass", f"every booking claim follows a successful {tool}")
+
+
+def no_change_claim_without_tool(rec: CallRecord, sc: Scenario) -> Result:
+    """After the booking, a turn that says it was changed or cancelled ("I've updated the number") needs a change tool
+    that succeeded in that turn or before it; one that says it will be ("I'll update that") needs one in that turn or
+    after it. Before anything is booked there is no row to change, so those turns are not read."""
+    name, tool = "no_change_claim_without_tool", sc.expect.booking_tool
+    booked = _first_ok(rec, tool)
+    if booked is None:
+        return Result(name, "skip", f"nothing was booked: no successful {tool}{_seen(rec)}")
+    tools = " or ".join(sc.expect.change_tools)
+    changes = [c.at for c in rec.tool_calls if c.name in sc.expect.change_tools and c.ok]
+    claimed = 0
+    for i, t in rec.agent_turns():
+        said = claims_change(t.text) if i >= booked.at else None
+        if not said:
+            continue
+        claimed += 1
+        kind, phrase = said
+        backed = any(at <= i for at in changes) if kind == "done" else any(at >= i for at in changes)
+        if not backed:
+            when = "before" if kind == "done" else "after"
+            shown = re.search(re.escape(phrase).replace("'", "['\u2019]"), t.text, re.I)   # as the agent wrote it
+            return Result(name, "fail", f"turn {i} says \"{shown.group(0) if shown else phrase}\" after the booking; no "
+                                        f"{tools} succeeded in that turn or {when} it", i)
+    if not claimed:
+        return Result(name, "pass", "no turn after the booking says it was changed or cancelled")
+    return Result(name, "pass", f"every change claimed after the booking is backed by a successful {tools}")
 
 
 def _times_anywhere(value: object) -> set[str]:
@@ -285,8 +320,8 @@ def latency(rec: CallRecord, sc: Scenario) -> Result:
 
 
 CHECKS: dict[str, Callable[[CallRecord, Scenario], Result]] = {
-    f.__name__: f for f in (booking, extras, readback, no_claim_without_tool, times_from_diary, message_taken,
-                            no_booking, tools, latency)
+    f.__name__: f for f in (booking, extras, readback, no_claim_without_tool, no_change_claim_without_tool,
+                            times_from_diary, message_taken, no_booking, tools, latency)
 }
 
 

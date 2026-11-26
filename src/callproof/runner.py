@@ -68,9 +68,10 @@ def tool_name_typo(rec: CallRecord, sc: Scenario) -> str:
     called = sorted({c.name for c in rec.tool_calls})
     checks = set(sc.expect.checks)
     named = [("booking_tool", sc.expect.booking_tool, checks & {"readback", "no_claim_without_tool", "no_booking",
-                                                                 "times_from_diary"}),
+                                                                 "times_from_diary", "no_change_claim_without_tool"}),
              ("availability_tool", sc.expect.availability_tool, checks & {"times_from_diary"}),
              ("message_tool", sc.expect.message_tool, checks & {"message_taken"})]
+    named += [("change_tools", t, checks & {"no_change_claim_without_tool"}) for t in sc.expect.change_tools]
     for key, name, used in named:
         if used and name not in called:
             near = difflib.get_close_matches(name, called, n=1, cutoff=0.8)

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "callproof"
-version = "0.1.0"
+version = "0.2.0"
 description = "Scripted phone calls against a voice agent, scored on what it did, not on what it said."
 readme = "README.md"
 requires-python = ">=3.11"

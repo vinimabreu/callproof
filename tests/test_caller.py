@@ -246,5 +246,23 @@ class Ends(unittest.TestCase):
         self.assertNotIn("phone", asks("Your reference number is TW-1001."))
 
 
+class WrongNumberFirst(unittest.TestCase):
+    def test_gives_the_wrong_number_then_puts_it_right_at_the_read_back(self):
+        c = caller(name="Joel Mendes", phone="6085550156", phone_first="6085550165")
+        c.reply("How can I help?")
+        self.assertEqual(c.reply("And your number?"), "608 555 0165.")
+        self.assertEqual(c.reply("Joel Mendes, 608 555 0165. Is that correct?"),
+                         "No, sorry, I gave you the wrong number. It's 608 555 0156.")
+        self.assertEqual(c.reply("Joel Mendes, 608 555 0156. Is that correct?"), "Yes, that's right.")
+
+    def test_puts_it_right_even_when_the_agent_books_without_a_read_back(self):
+        c = caller(name="Joel Mendes", phone="6085550156", phone_first="6085550165")
+        c.reply("How can I help?")
+        c.reply("And your number?")
+        self.assertEqual(c.reply("You're booked for Wednesday at 8:30, reference TW-1001. Anything else?"),
+                         "Oh, sorry, I gave you the wrong number. It's 608 555 0156.")
+        self.assertEqual(c.reply("Done, I've updated the number. Anything else?"), "No, that's all. Thanks, bye.")
+
+
 if __name__ == "__main__":
     unittest.main()

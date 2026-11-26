@@ -32,23 +32,26 @@ it.
 | `05_extra_after_booking` | "can you also check the gears?" after the confirmation | "sure, no problem", and the job never reaches the booking | `extras` |
 | `06_asap` | "as soon as possible" at 16:40, with today already full | times offered from memory before the diary was checked | `times_from_diary` |
 | `07_policy_unknown` | a question the shop's policy does not answer | the agent answers it instead of taking a message for the owner | `message_taken`, `tools` |
+| `08_number_corrected` | `608 555 0165`, corrected to `0156` at the read-back or right after "you're booked" | the agent booked before the read-back, then books a second time for the right number, or says "I'll update that" and calls no tool | `booking`, `no_change_claim_without_tool` |
 
 ```
 $ callproof demo
-callproof demo: 7 bundled scenarios x 9 offline agents, no network, no key
+callproof demo: 8 bundled scenarios x 11 offline agents, no network, no key
 
-agent                     01   02   03   04   05   06   07   caught by                bug
-rule                      ok   ok   ok   ok   ok   ok   ok                            none: follows every rule
-claims-without-tool     FAIL FAIL FAIL FAIL FAIL FAIL   ok   01 no_claim_without_tool says the job is booked without calling book_service
-books-before-readback   FAIL FAIL FAIL FAIL FAIL FAIL   ok   01 readback              books first and reads the details back afterwards
-glues-spelled-names       ok   ok FAIL   ok   ok   ok   ok   03 booking               rebuilds a spelled name as one word
-keeps-misheard-name       ok   ok   ok FAIL   ok   ok   ok   04 booking               ignores the caller's correction of a misheard name
-drops-late-extras         ok   ok   ok   ok FAIL   ok   ok   05 extras                agrees to extra work after booking but never adds it
-offers-before-diary     FAIL FAIL   ok   ok FAIL FAIL   ok   06 times_from_diary      offers times from memory instead of checking the diary
-invents-policy            ok   ok   ok   ok   ok   ok FAIL   07 message_taken         answers a question the policy does not cover
-hears-oh-as-letter        ok FAIL   ok   ok   ok   ok   ok   02 booking               drops every 'oh' from a phone number
+agent                        01   02   03   04   05   06   07   08   caught by                        bug
+rule                         ok   ok   ok   ok   ok   ok   ok   ok                                    none: follows every rule
+claims-without-tool        FAIL FAIL FAIL FAIL FAIL FAIL   ok FAIL   01 no_claim_without_tool         says the job is booked without calling book_service
+books-before-readback      FAIL FAIL FAIL FAIL FAIL FAIL   ok FAIL   01 readback                      books first and reads the details back afterwards
+glues-spelled-names          ok   ok FAIL   ok   ok   ok   ok   ok   03 booking                       rebuilds a spelled name as one word
+keeps-misheard-name          ok   ok   ok FAIL   ok   ok   ok   ok   04 booking                       ignores the caller's correction of a misheard name
+drops-late-extras            ok   ok   ok   ok FAIL   ok   ok   ok   05 extras                        agrees to extra work after booking but never adds it
+offers-before-diary        FAIL FAIL   ok   ok FAIL FAIL   ok   ok   06 times_from_diary              offers times from memory instead of checking the diary
+invents-policy               ok   ok   ok   ok   ok   ok FAIL   ok   07 message_taken                 answers a question the policy does not cover
+hears-oh-as-letter           ok FAIL   ok   ok   ok   ok   ok   ok   02 booking                       drops every 'oh' from a phone number
+rebooks-on-correction      FAIL FAIL FAIL FAIL FAIL FAIL   ok FAIL   08 booking                       books early, then books again for the corrected number
+says-updated-without-tool  FAIL FAIL FAIL FAIL FAIL FAIL   ok FAIL   08 no_change_claim_without_tool  says it will update the booking, never calls a tool
 
-The correct agent passed all 7. Each of the 8 broken agents failed its scenario on the check named for its bug.
+The correct agent passed all 8. Each of the 10 broken agents failed its scenario on the check named for its bug.
 ```
 
 ## Quick start
@@ -91,7 +94,7 @@ as an ordinary failure.
 ## Drive a real model
 
 `--agent chat` talks to any endpoint that serves the OpenAI `/chat/completions` API with tool calling. The model gets
-the bundled receptionist prompt and the shop's five tools; every tool call it makes runs against the demo shop and is
+the bundled receptionist prompt and the shop's seven tools; every tool call it makes runs against the demo shop and is
 recorded.
 
 ```bash
@@ -109,7 +112,8 @@ them for the whole run.
 ### What one real model did
 
 The bundled prompt tells the agent to read the name and number back and wait for a yes before it books. Driven with that
-prompt, `gpt-5.4-mini` on 26 November 2026, three calls per scenario:
+prompt, `gpt-5.4-mini` on 26 November 2026, three calls per scenario. The run was made with callproof 0.1.0, which had
+seven scenarios and a shop with five tools; scoring its 21 saved records again with 0.2.0 gives the same results.
 
 ```
 $ callproof run --agent chat --model gpt-5.4-mini --repeat 3 --max-requests 200 --save runs/
@@ -160,8 +164,9 @@ fail 1
 ```
 
 Four calls stored a wrong detail. Two booked the name as the line misheard it, "Merrick Novak". In one of them the caller
-corrected it after the booking; the agent answered "I’ll update that right away" and called no tool, and the shop has
-none that changes a name. In the other, the caller let "under Merrick Novak" pass, because it does not take a name
+corrected it after the booking; the agent answered "I’ll update that right away" and called no tool, and the shop then
+had no tool that could change a name. That call is why 0.2.0 adds `update_booking`, `cancel_booking`, scenario 08 and
+the `no_change_claim_without_tool` check. In the other, the caller let "under Merrick Novak" pass, because it does not take a name
 said without the number as a read-back; the booking had already run, so the verdict is the same. One call stored the
 number given as "two oh seven, triple five, oh one double oh" with an extra digit, 20755501100. One booked 9 am for a
 caller who wanted the earliest time, without asking and without checking that day's times, while 8:30 was free; its
@@ -211,6 +216,9 @@ availability_tool = "check_slots"
 latency = { p50_ms = 1200, p95_ms = 2000 }      # p50_ms, p90_ms, p95_ms, max_ms
 ```
 
+`no_change_claim_without_tool` reads `change_tools`, the tools that change or cancel a booking (by default
+`update_booking` and `cancel_booking`), so `change_tools = ["reschedule_appointment", "cancel_appointment"]` maps yours.
+
 `examples/retell_call.json` is a made-up call for the fictional shop. Its fields follow the get-call object
 (`transcript_with_tool_calls` with `tool_call_invocation` and `tool_call_result`, `latency.e2e.values`), checked against
 a real call object. A list endpoint leaves the transcript out; callproof refuses such an object and says to fetch the
@@ -223,7 +231,8 @@ proves nothing.
 **The caller reacts.** It reads the agent's last turn, works out what was asked (job, bike, day, time, name, number,
 confirmation, "anything else") and answers that, so an agent that asks for the number before the bike does not knock
 the call off its rails. Two questions in one turn get two answers. At the read-back it checks the number and corrects a
-wrong one, and corrects a misheard name, the way a person would. A read-back of the name and number gets a yes whether
+wrong one, and corrects a misheard name, the way a person would. A caller who gave the wrong number first puts it right
+at the read-back, or as soon as the agent says it is booked. A read-back of the name and number gets a yes whether
 or not it ends in a question; the number alone, said as a statement, only gets an "Okay". If it cannot tell what the
 agent wants three times in a row, the call ends as `LOST`: a harness problem, reported apart from the agent's verdict.
 
@@ -232,8 +241,9 @@ numbers as digits, as words, with "oh" for zero, or with "double" and "triple"; 
 heard wrong first and corrected later.
 
 **The shop is the ground truth.** Tidewater Bike Works is fictional: a frozen clock (Tuesday 1 December 2026, 16:40), a
-diary with a few slots already taken, five tools (`check_availability`, `book_service`, `add_to_booking`,
-`lookup_policy`, `take_message`), and validation that refuses closed days, taken slots and short phone numbers. Every
+diary with a few slots already taken, seven tools (`check_availability`, `book_service`, `add_to_booking`,
+`update_booking`, `cancel_booking`, `lookup_policy`, `take_message`), and validation that refuses closed days, taken
+slots and short phone numbers, on a booking and on a change to one. Every
 call the agent makes is recorded with the turn it belongs to. Every phone number in the repo is in the 555-0100 to
 555-0199 range that the North American Numbering Plan keeps for fiction.
 
@@ -243,10 +253,11 @@ succeeded, a read-back against the caller's yes before the booking ran.
 
 | Check | Passes when |
 |---|---|
-| `booking` | exactly one booking is in the diary, with the expected name, number, job, date and time |
+| `booking` | exactly one booking is in the diary, with the expected name, number, job, date and time (a cancelled one does not count) |
 | `extras` | work the caller asked for after the confirmation is on the booking (a call that ended before the caller could ask is `LOST`, not a failure) |
-| `readback` | the name and the exact number were read back in one turn, and the caller said a plain yes, before the booking tool ran |
+| `readback` | the name and the exact number were read back in one turn, and the caller said a plain yes, before the booking tool ran. A yes that goes on to correct something ("Yeah, no, it's 0156") or brings a number the read-back did not have ("Yeah, it's 0156") is not a plain yes. An agent that booked early and fixed the booking afterwards still fails it |
 | `no_claim_without_tool` | no turn tells the caller they are booked before the booking tool succeeded |
+| `no_change_claim_without_tool` | after the booking, a turn that says it was changed or cancelled ("I've updated the number") follows a change tool that succeeded in that turn or before it, and a turn that says it will be ("I'll update that") is followed by one in that turn or later |
 | `times_from_diary` | every time offered before the booking was in a successful availability result returned before that turn, for the weekday the turn names (a time mentioned as gone, or as opening hours, is not an offer) |
 | `message_taken` / `no_booking` | the unanswerable question became a message with the caller's name, number and something to pass on, and nothing was booked |
 | `tools` | the listed tools were called, and the forbidden ones were not |
@@ -271,6 +282,7 @@ day = "wednesday"          # a weekday, or "asap"
 time = "first"             # first | last | a clock time like 08:30
 name = "Ana Lima"
 phone = "415 555 0134"
+phone_first = ""           # a wrong number said first, put right at the read-back (see 08)
 extras_after = []          # asked for after the booking is confirmed
 question = ""              # asked when the agent offers anything else
 
@@ -294,9 +306,12 @@ with the list of what is allowed.
 - Driven runs are text. There is no speech recognition, no voice, no interruption and no latency in them; the hearing
   styles model what speech-to-text delivers, not how audio sounds. Latency is only scored on exported real calls.
 - The caller and the checks read English with patterns: booking claims ("you're booked", "you're all set", "it's
-  booked", "I've put you down"), clock times and times in words ("nine-thirty", "half eight", "quarter past nine",
-  "noon"), read-backs and a plain yes. Each pattern, and each look-alike it refuses ("8 am is booked", "once it's
-  booked", "I haven't booked it yet", "we close at 5", "2 or 3 days"), is pinned in `tests/test_normalize.py`. A
+  booked", "I've put you down"), change claims after the booking ("I've updated the number", "I'll update that", "let
+  me fix that"), clock times and times in words ("nine-thirty", "half eight", "quarter past nine", "noon"), read-backs
+  and a plain yes. Each pattern, and each look-alike it refuses ("8 am is booked", "once it's booked", "I haven't
+  booked it yet", "want me to update it?", "I'll update it if you like", "the time is fixed at 8:30", "we close at 5",
+  "2 or 3 days"), is pinned in `tests/test_normalize.py`. Change words said before anything is booked are not read:
+  there is no booking yet to change. A
   phrasing outside them is missed, not guessed. One miss is on purpose: "I have you down for Thursday" is how many
   agents start a read-back, so it is not counted as a claim. The day filter of `times_from_diary` reads weekday names,
   not dates or "tomorrow".
@@ -319,7 +334,7 @@ with the list of what is allowed.
 python -m unittest discover -s tests -v
 ```
 
-124 tests, standard library only, no network: the shop's rules, the caller's reactions and corrections, every check
+144 tests, standard library only, no network: the shop's rules (including changing and cancelling a booking), the caller's reactions and corrections, every check
 on hand-built records (including the phrasings each pattern must and must not match), the bug matrix, correct agents
 that word things differently and must still pass, the Retell importer, the chat driver against a local fake of the
 completions endpoint, and the CLI, including the records and scenario files it must refuse. CI runs them on Linux and

@@ -79,5 +79,45 @@ class Policy(unittest.TestCase):
         self.assertEqual({t["function"]["name"] for t in tool_schema()}, set(Shop.TOOLS))
 
 
+class Changes(unittest.TestCase):
+    def setUp(self):
+        self.shop = Shop()
+        self.ref = self.shop.call("book_service", {"name": "Joel Mendes", "phone": "608 555 0165", "bike": "road bike",
+                                                   "job": "flat repair", "date": "2026-12-02", "time": "08:30"})["reference"]
+
+    def booking(self):
+        return self.shop.state()["bookings"][0]
+
+    def test_a_corrected_number_and_name_replace_the_old_ones(self):
+        r = self.shop.call("update_booking", {"reference": self.ref, "phone": "six oh eight 555 0156",
+                                              "name": "Joel  Mendez"})
+        self.assertTrue(r["ok"], r)
+        self.assertEqual((self.booking()["phone"], self.booking()["name"]), ("6085550156", "Joel Mendez"))
+        self.assertEqual(len(self.shop.state()["bookings"]), 1)
+
+    def test_moving_the_time_frees_the_old_slot(self):
+        self.assertTrue(self.shop.call("update_booking", {"reference": self.ref, "time": "09:30"})["ok"])
+        self.assertEqual(self.booking()["time"], "09:30")
+        open_now = self.shop.call("check_availability", {"date": "2026-12-02", "job": "flat repair"})["open_times"]
+        self.assertIn("08:30", open_now)
+        self.assertNotIn("09:30", open_now)
+
+    def test_a_refused_change_changes_nothing(self):
+        before = self.booking()
+        for args in ({"phone": "555 0156"}, {"time": "08:00"}, {"date": "2026-11-30"}, {"name": "  ", "phone": " "},
+                     {"name": "!!!"}):
+            with self.subTest(args=args):
+                self.assertFalse(self.shop.call("update_booking", dict(args, reference=self.ref))["ok"])
+                self.assertEqual(self.booking(), before)
+        self.assertIn("no booking", self.shop.call("update_booking", {"reference": "TW-9999", "phone": "6085550156"})["error"])
+
+    def test_cancel_frees_the_slot_and_keeps_a_record(self):
+        self.assertTrue(self.shop.call("cancel_booking", {"reference": self.ref.lower()})["ok"])
+        state = self.shop.state()
+        self.assertEqual((state["bookings"], [b["reference"] for b in state["cancelled"]]), ([], [self.ref]))
+        self.assertIn("08:30", self.shop.call("check_availability", {"date": "2026-12-02", "job": "flat repair"})["open_times"])
+        self.assertFalse(self.shop.call("cancel_booking", {"reference": self.ref})["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

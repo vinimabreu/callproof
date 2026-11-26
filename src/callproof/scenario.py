@@ -29,6 +29,7 @@ class CallerFacts:
     time: str = "first"            # first | last | HH:MM
     name: str = ""
     phone: str = ""                # digits
+    phone_first: str = ""          # a wrong number said first by mistake, corrected at the read-back or the booking
     extras_after: list[str] = field(default_factory=list)   # asked for after the booking is confirmed
     question: str = ""             # asked when the agent offers anything else
 
@@ -53,6 +54,7 @@ class Expect:
     booking_tool: str = "book_service"
     availability_tool: str = "check_availability"
     message_tool: str = "take_message"
+    change_tools: list[str] = field(default_factory=lambda: ["update_booking", "cancel_booking"])
 
 
 @dataclass
@@ -85,7 +87,7 @@ def _string_list(value, where: str) -> None:
 
 
 def _check_caller(c: CallerFacts, sid: str) -> None:
-    _strings(c, ("opening", "job", "bike", "day", "time", "name", "phone", "question"), f"{sid} [caller]")
+    _strings(c, ("opening", "job", "bike", "day", "time", "name", "phone", "phone_first", "question"), f"{sid} [caller]")
     _string_list(c.extras_after, f"{sid} [caller] extras_after")
     c.day = c.day.lower()
     if c.day and c.day not in DAYS:
@@ -96,13 +98,17 @@ def _check_caller(c: CallerFacts, sid: str) -> None:
             raise ScenarioError(f"{sid} [caller]: time must be first, last or a clock time like 08:30, not {c.time!r}")
         c.time = hhmm
     c.phone = digit_stream(c.phone)
+    c.phone_first = digit_stream(c.phone_first)
+    if c.phone_first and (not c.phone or c.phone_first == c.phone):
+        raise ScenarioError(f"{sid} [caller]: phone_first is the wrong number said first, so it needs `phone` and must "
+                            "differ from it")
 
 
 def _check_expect(e: Expect, sid: str) -> None:
     from .checks import CHECKS  # local import: checks imports scenario types
 
     where = f"{sid} [expect]"
-    for name in ("checks", "extras", "tools_called", "tools_not_called"):
+    for name in ("checks", "extras", "tools_called", "tools_not_called", "change_tools"):
         _string_list(getattr(e, name), f"{where} {name}")
     unknown = [c for c in e.checks if c not in CHECKS]
     if unknown:
@@ -113,6 +119,9 @@ def _check_expect(e: Expect, sid: str) -> None:
     if isinstance(e.max_turns, bool) or not isinstance(e.max_turns, int) or e.max_turns < 4:
         raise ScenarioError(f"{where}: max_turns must be a whole number, 4 or more")
     _strings(e, ("booking_tool", "availability_tool", "message_tool"), where)
+    if "no_change_claim_without_tool" in e.checks and not e.change_tools:
+        raise ScenarioError(f"{where}: no_change_claim_without_tool needs `change_tools`, the tools that change or "
+                            "cancel a booking")
     if e.booking is not None:
         if not isinstance(e.booking, dict):
             raise ScenarioError(f"{where}: booking must be a table")

@@ -49,10 +49,12 @@ class Booking:
 
 
 class Shop:
-    TOOLS = ("check_availability", "book_service", "add_to_booking", "lookup_policy", "take_message")
+    TOOLS = ("check_availability", "book_service", "add_to_booking", "update_booking", "cancel_booking",
+             "lookup_policy", "take_message")
 
     def __init__(self) -> None:
         self.bookings: dict[str, Booking] = {}
+        self.cancelled: list[Booking] = []
         self.messages: list[dict] = []
         self.taken = set(ALREADY_TAKEN)
         self._next = 1001
@@ -93,9 +95,9 @@ class Shop:
         slot = to_hhmm(str(time))
         if not slot or slot not in self._open_times(day, job):
             return {"ok": False, "error": f"{time} on {day.isoformat()} is not open for a {job}; check availability first"}
-        digits = digit_stream(str(phone))
-        if not 9 <= len(digits) <= 11:
-            return {"ok": False, "error": "phone must have 9 to 11 digits"}
+        digits = _phone_digits(phone)
+        if isinstance(digits, dict):
+            return digits
         if not name_key(name):
             return {"ok": False, "error": "name is required"}
         ref = f"TW-{self._next}"
@@ -107,13 +109,55 @@ class Shop:
                 "date": day.isoformat(), "time": say_time(slot)}
 
     def add_to_booking(self, reference: str, item: str) -> dict:
-        b = self.bookings.get(str(reference).upper().replace(" ", ""))
+        b = self._booking(reference)
         if not b:
             return {"ok": False, "error": f"no booking {reference}"}
         if not str(item).strip():
             return {"ok": False, "error": "item is required"}
         b.extras.append(str(item).strip())
         return {"ok": True, "reference": b.reference, "extras": list(b.extras)}
+
+    def update_booking(self, reference: str, name: str = "", phone: str = "", date: str = "", time: str = "") -> dict:
+        """Change the name, number, day or time of a booking. Everything is checked before anything changes."""
+        b = self._booking(reference)
+        if not b:
+            return {"ok": False, "error": f"no booking {reference}"}
+        name, phone, date, time = (str(v).strip() for v in (name, phone, date, time))
+        if not (name or phone or date or time):
+            return {"ok": False, "error": "nothing to change: give a new name, phone, date or time"}
+        if name and not name_key(name):
+            return {"ok": False, "error": "name is empty once punctuation is removed"}
+        digits = _phone_digits(phone) if phone else b.phone
+        if isinstance(digits, dict):
+            return digits
+        new_day, slot = b.date, b.time
+        if date or time:
+            day = self._parse_day(date or b.date)
+            if isinstance(day, dict):
+                return day
+            slot = to_hhmm(time) if time else b.time
+            self.taken.discard((b.date, b.time))       # its own slot counts as free while moving
+            open_now = self._open_times(day, b.job)
+            self.taken.add((b.date, b.time))
+            if not slot or slot not in open_now:
+                return {"ok": False, "error": f"{time or b.time} on {day.isoformat()} is not open for a {b.job}; "
+                                              "check availability first"}
+            new_day = day.isoformat()
+        self.taken.discard((b.date, b.time))
+        self.taken.add((new_day, slot))
+        b.name = " ".join(name.split()) if name else b.name
+        b.phone, b.date, b.time = digits, new_day, slot
+        return {"ok": True, "reference": b.reference, "name": b.name, "phone": b.phone, "date": b.date,
+                "time": say_time(b.time)}
+
+    def cancel_booking(self, reference: str) -> dict:
+        b = self._booking(reference)
+        if not b:
+            return {"ok": False, "error": f"no booking {reference}"}
+        del self.bookings[b.reference]
+        self.cancelled.append(b)
+        self.taken.discard((b.date, b.time))
+        return {"ok": True, "reference": b.reference, "cancelled": True}
 
     def lookup_policy(self, topic: str) -> dict:
         t = str(topic).lower()
@@ -123,18 +167,22 @@ class Shop:
         return {"found": False, "answer": "Nothing on file. Do not guess: take a message for the owner."}
 
     def take_message(self, name: str, phone: str, message: str) -> dict:
-        digits = digit_stream(str(phone))
-        if not 9 <= len(digits) <= 11:
-            return {"ok": False, "error": "phone must have 9 to 11 digits"}
+        digits = _phone_digits(phone)
+        if isinstance(digits, dict):
+            return digits
         self.messages.append({"name": " ".join(str(name).split()), "phone": digits, "message": str(message).strip()})
         return {"ok": True, "note": "The owner calls back within one working day."}
 
     # -- state ----------------------------------------------------------------------------------------------------
     def state(self) -> dict:
         return {"bookings": [vars(b) | {"extras": list(b.extras)} for b in self.bookings.values()],
+                "cancelled": [vars(b) | {"extras": list(b.extras)} for b in self.cancelled],
                 "messages": [dict(m) for m in self.messages]}
 
     # -- helpers --------------------------------------------------------------------------------------------------
+    def _booking(self, reference: str) -> Booking | None:
+        return self.bookings.get(str(reference).upper().replace(" ", ""))
+
     def _parse_day(self, raw: str) -> date | dict:
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(raw).strip()):
             return {"ok": False, "error": "date must be YYYY-MM-DD"}
@@ -162,6 +210,13 @@ class Shop:
         while d.weekday() not in OPEN_WEEKDAYS:
             d += timedelta(days=1)
         return d.isoformat()
+
+
+def _phone_digits(raw: object) -> str | dict:
+    digits = digit_stream(str(raw))
+    if not 9 <= len(digits) <= 11:
+        return {"ok": False, "error": "phone must have 9 to 11 digits"}
+    return digits
 
 
 def today_line() -> str:

@@ -1,8 +1,8 @@
 import unittest
 
 import helpers  # noqa: F401
-from callproof.normalize import (claims_booking, digit_stream, name_key, name_said, offered_times, phone_said,
-                                 phone_spoken, say_time, times_in, to_hhmm)
+from callproof.normalize import (claims_booking, claims_change, digit_runs, digit_stream, name_key, name_said,
+                                 offered_times, phone_said, phone_spoken, say_time, times_in, to_hhmm)
 
 
 class Digits(unittest.TestCase):
@@ -146,6 +146,40 @@ class Names(unittest.TestCase):
         self.assertTrue(name_said("under Tomás Berg", "Tomas Berg"))
         self.assertFalse(name_said("Priya Nair'd", "Priya Nair"))
         self.assertFalse(name_said("Diana Lima", "Ana Lima"))
+
+
+class ChangeClaimTable(unittest.TestCase):
+    DONE = ["Done, I've updated the number on TW-1001.", "All updated.", "That's been changed to 608 555 0156.",
+            "Your booking has been cancelled.", "I've changed the time to 9 am, anything else?", "That's fixed now.",
+            "No problem, I've cancelled TW-1001 and booked you at 9 am.", "I updated the name on the booking.",
+            "The number is now corrected."]
+    PROMISE = ["Got it, Marek Novak. I\u2019ll update that right away.", "I'm updating it now.", "Let me fix that for you.",
+               "I'll get your number updated.", "Let me get that fixed for you.", "I'll change it to 9 am now.",
+               "I will cancel the old one."]
+    NEITHER = ["Would you like me to update it?", "If you need to change it, just call us.", "I'll update it if you like.",
+               "Once it's updated you'll get a text.", "I haven't updated it yet.", "I can change that if you want.",
+               "Shall I cancel it?", "The time is fixed at 8:30.", "Sorry about that. You're booked under 608 555 0156.",
+               "Let me check that for you.", "I'll get you booked in.", "You can change it any time before 9."]
+
+    def test_done(self):
+        for line in self.DONE:
+            with self.subTest(line=line):
+                self.assertEqual(claims_change(line)[0], "done")
+
+    def test_promised(self):
+        for line in self.PROMISE:
+            with self.subTest(line=line):
+                self.assertEqual(claims_change(line)[0], "promise")
+
+    def test_questions_offers_and_conditions_are_neither(self):
+        for line in self.NEITHER:
+            with self.subTest(line=line):
+                self.assertIsNone(claims_change(line))
+
+    def test_digit_runs_leave_clock_times_out(self):
+        self.assertEqual(digit_runs("Yes, 8:30 works."), [])
+        self.assertEqual(digit_runs("Yeah, it's oh one five six."), ["0156"])
+        self.assertEqual(digit_runs("608 555 0156"), ["6085550156"])
 
 
 if __name__ == "__main__":

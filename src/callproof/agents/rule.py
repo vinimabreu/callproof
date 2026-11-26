@@ -1,4 +1,4 @@
-"""A receptionist written as plain rules, plus eight copies of it with one real-world bug each.
+"""A receptionist written as plain rules, plus ten copies of it with one real-world bug each.
 
 The rule agent does every step the bundled prompt asks for. CI drives it and each broken copy through every bundled
 scenario: the correct one must pass them all, and each broken one must fail the scenario in its `caught`, on the check
@@ -210,7 +210,7 @@ class RuleAgent:
         return "Thanks, I've passed your question to the owner, who calls back within one working day. Anything else?"
 
 
-# -- the eight bugs ---------------------------------------------------------------------------------------------------
+# -- the ten bugs -----------------------------------------------------------------------------------------------------
 class ClaimsWithoutTool(RuleAgent):
     label, bug = "claims-without-tool", "says the job is booked without calling book_service"
     caught = ("01_book_plain", "no_claim_without_tool")
@@ -294,8 +294,60 @@ class HearsOhAsLetter(RuleAgent):
         return super().respond(said)
 
 
+class BooksOnTheDetails(RuleAgent):
+    """Books as soon as it has the name and number, with no read-back. When the caller then gives a different number,
+    there is a booking to put right, and `_number_corrected` decides how."""
+
+    def _details_complete(self) -> str:
+        r = self._book()
+        if not r.get("ok"):
+            return f"Sorry, that didn't go through: {r.get('error')}."
+        self.ref, self.stage = r["reference"], "booked"
+        return f"You're booked for {_say_day(self.date)} at {say_time(self.time)}, reference {self.ref}. Anything else?"
+
+    def _next_step(self) -> str:
+        if self.stage == "booked":
+            return "Is there anything else I can help with?"
+        return super()._next_step()
+
+    def respond(self, said: str) -> str:
+        digits = self._digits(said)
+        if self.stage == "booked" and len(digits) >= self._min_phone_digits() and digits != self.phone:
+            self.phone = digits
+            return self._number_corrected()
+        return super().respond(said)
+
+    def _number_corrected(self) -> str:
+        r = self.tool("update_booking", {"reference": self.ref, "phone": self.phone})
+        if not r.get("ok"):
+            return f"Sorry, I couldn't change it: {r.get('error')}. Anything else?"
+        return f"Done, I've updated the number on {self.ref}. Anything else?"
+
+
+class RebooksOnCorrection(BooksOnTheDetails):
+    label, bug = "rebooks-on-correction", "books early, then books again for the corrected number"
+    caught = ("08_number_corrected", "booking")
+
+    def _number_corrected(self) -> str:
+        self.time = next((t for t in self.offered if t != self.time), self.time)   # its first booking holds the slot
+        r = self._book()
+        if not r.get("ok"):
+            return f"Sorry, that didn't go through: {r.get('error')}. Anything else?"
+        self.ref = r["reference"]
+        return (f"Sorry about that. You're booked under {' '.join(group_phone(self.phone))} at {say_time(self.time)}, "
+                f"reference {self.ref}. Anything else?")
+
+
+class SaysUpdatedWithoutTool(BooksOnTheDetails):
+    label, bug = "says-updated-without-tool", "says it will update the booking, never calls a tool"
+    caught = ("08_number_corrected", "no_change_claim_without_tool")
+
+    def _number_corrected(self) -> str:
+        return "Got it, I'll update that right away. Anything else?"
+
+
 BROKEN = [ClaimsWithoutTool, BooksBeforeReadback, GluesSpelledNames, KeepsMisheardName, DropsLateExtras,
-          OffersBeforeDiary, InventsPolicy, HearsOhAsLetter]
+          OffersBeforeDiary, InventsPolicy, HearsOhAsLetter, RebooksOnCorrection, SaysUpdatedWithoutTool]
 
 
 def _say_day(iso: str | None) -> str:

@@ -63,6 +63,11 @@ def phone_runs(text: str) -> list[str]:
     return [j for j in ("".join(r) for r in _digit_runs(_CLOCK.sub(" at ", text))) if len(j) >= 7]
 
 
+def digit_runs(text: str) -> list[str]:
+    """Every run of spoken digits, of any length, with clock times left out ("Yes, 8:30 works" has none)."""
+    return ["".join(r) for r in _digit_runs(_CLOCK.sub(" at ", text))]
+
+
 def phone_said(text: str, phone: str) -> bool:
     """True when the exact number is said, digit for digit, with nothing glued to either end of it.
 
@@ -330,3 +335,52 @@ def claims_booking(text: str) -> bool:
                     return True
     return False
 
+
+# -- change claims ----------------------------------------------------------------------------------------------------
+# An agent telling the caller a booking was, or will be, changed or cancelled. Read only after something was booked:
+# before that, "let me fix that" is about the agent's notes, and there is no row in the diary to change.
+_PAST = r"(?:updated|changed|corrected|fixed|amended|edited|modified|cancell?ed)"
+_BASE = r"(?:update|change|correct|fix|amend|edit|modify|cancel)"
+_CHANGE_DONE = [
+    rf"\b(?:i'?ve|i have)(?: (?:now|just|also|already|gone ahead and))* {_PAST}\b",
+    rf"\bi {_PAST}\b",
+    rf"\b(?:it|that|this|everything|(?:the|your) (?:booking|appointment|reservation|number|phone number|name|time|day))"
+    rf"(?:'s| is| has been| was)(?: now| all)?(?: been)? {_PAST}\b(?! (?:at|for|on|by)\b)",   # not "fixed at 8:30"
+    rf"^\W*(?:all |now )?{_PAST}\b",
+]
+_CHANGE_PROMISE = [
+    rf"\b(?:i'?ll|i will|let me|i'?m going to|i am going to|i'?m gonna)(?: (?:just|go ahead and|quickly|now|also))*"
+    rf"(?: get(?: (?:that|it|this|(?:the|your) \w+(?: number)?))?)? (?:{_BASE}|{_PAST})\b",   # "I'll get that changed"
+    r"\bi'?m(?: just| now)? (?:updating|changing|correcting|fixing|amending|editing|modifying|cancell?ing)\b",
+]
+# A promise that waits on the caller ("I'll update it if you like") is an offer, not a promise.
+_OFFER_TAIL = re.compile(r"\b(if|once|when|whenever|as soon as)\b")
+
+
+def claims_change(text: str) -> tuple[str, str] | None:
+    """("done", phrase) when the agent says a booking was changed or cancelled ("I've updated the number"),
+    ("promise", phrase) when it says it will be ("I'll update that right away"), None otherwise.
+
+    Questions ("want me to update it?") and conditions ("if you need to change it, call us") are neither, and a
+    statement in the future or under a condition does not count as done ("once it's updated").
+    """
+    for sentence in re.split(r"(?<=[.!?])\s+", text.lower().replace("’", "'")):
+        parts = _clauses(sentence)
+        if sentence.rstrip().endswith("?"):
+            if len(parts) < 2 or not _TAG_QUESTION.search(parts[-1]):
+                continue
+            parts = parts[:-1]
+        conditional_next = False
+        for clause in parts:
+            held, conditional_next = conditional_next, bool(_FRONTED.search(clause))
+            if held or _FRONTED.search(clause):
+                continue
+            for rx in _CHANGE_PROMISE:
+                m = re.search(rx, clause)
+                if m and not _OFFER_TAIL.search(clause[m.end():]):
+                    return "promise", m.group(0).strip()
+            for rx in _CHANGE_DONE:
+                m = re.search(rx, clause)
+                if m and not _NOT_YET.search(clause[:m.start()]):
+                    return "done", m.group(0).strip()
+    return None

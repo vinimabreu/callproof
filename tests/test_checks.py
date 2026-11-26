@@ -2,8 +2,8 @@ import unittest
 
 from helpers import record, scenario
 from callproof.agents import BROKEN, RuleAgent
-from callproof.agents.rule import _say_day
-from callproof.checks import CHECKS
+from callproof.agents.rule import BooksOnTheDetails, _say_day
+from callproof.checks import CHECKS, clean_yes
 from callproof.normalize import group_phone, say_time
 from callproof.record import CallRecord, ToolCall, Turn
 from callproof.runner import run, run_one, score
@@ -20,6 +20,8 @@ CAUGHT_BY = {
     "offers-before-diary": ("06_asap", "times_from_diary"),
     "invents-policy": ("07_policy_unknown", "message_taken"),
     "hears-oh-as-letter": ("02_phone_spoken", "booking"),
+    "rebooks-on-correction": ("08_number_corrected", "booking"),
+    "says-updated-without-tool": ("08_number_corrected", "no_change_claim_without_tool"),
 }
 
 
@@ -376,6 +378,105 @@ class OrdinaryWording(unittest.TestCase):
             o = run_one(scs[sid], cls, cls.__name__)
             with self.subTest(agent=cls.__name__, scenario=sid):
                 self.assertEqual(o.verdict, "PASS", [(r.check, r.detail) for r in o.failures()])
+
+
+class YesMeansYes(unittest.TestCase):
+    READ_BACK = "Joel Mendes, 608 555 0156, Wednesday at 8:30. Is that correct?"
+
+    def test_a_yes_that_goes_on_to_correct_is_not_a_yes(self):
+        for said in ("Yeah, no, it's 0156.", "Yeah no, the day is wrong.", "Yes. Nope, Thursday.", "Yeah, it's 0165.",
+                     "Yes, it's 608 555 0165."):
+            with self.subTest(said=said):
+                self.assertFalse(clean_yes(said, self.READ_BACK))
+
+    def test_plain_yeses_still_count(self):
+        for said in ("Yes, that's right.", "Yes, no problem.", "Yeah, no worries.", "Yes, 8:30 works.",
+                     "Yes, 608 555 0156.", "Yeah, eight thirty is fine."):
+            with self.subTest(said=said):
+                self.assertTrue(clean_yes(said, self.READ_BACK))
+
+    def test_the_readback_check_uses_it(self):
+        sc = scenario(checks=["readback"])
+        rec = record(("agent", "Priya Nair, 312 555 0143, Thursday. Is that correct?"),
+                     ("caller", "Yeah, no, Friday."), ("agent", "Booked."), calls=[book_call(2)])
+        r = CHECKS["readback"](rec, sc)
+        self.assertEqual(r.status, "fail")
+        self.assertIn("not confirmed", r.detail)
+
+
+def change_call(at, ok=True, name="update_booking"):
+    return ToolCall(name, {"reference": "TW-1001"}, {"ok": ok} if ok else {"ok": False, "error": "x"}, at)
+
+
+class ChangeClaims(unittest.TestCase):
+    sc = scenario(checks=["no_change_claim_without_tool"])
+    check = staticmethod(CHECKS["no_change_claim_without_tool"])
+
+    def test_the_line_from_the_real_run_fails(self):
+        # gpt-5.4-mini, scenario 04: booked under the misheard name, then promised an update and called nothing.
+        rec = record(("agent", "Hi"), ("caller", "It's Merrick Novak. 503 555 0178."),
+                     ("agent", "You\u2019re booked under Merrick Novak, reference T W, 1 0 0 1."),
+                     ("caller", "No, my name is Marek Novak. Marek is M, A, R, E, K."),
+                     ("agent", "Got it, Marek Novak. I\u2019ll update that right away."),
+                     ("caller", "No, that's all. Thanks, bye."), ("agent", "You\u2019re welcome, goodbye."),
+                     calls=[book_call(2)])
+        r = self.check(rec, self.sc)
+        self.assertEqual((r.status, r.turn), ("fail", 4))
+        self.assertIn('says "I\u2019ll update" after the booking; no update_booking or cancel_booking', r.detail)
+
+    def test_a_promise_kept_in_the_same_turn_or_later_passes(self):
+        for at in (4, 6):
+            rec = record(("agent", "Hi"), ("caller", "x"), ("agent", "You're booked, TW-1001."), ("caller", "wrong number"),
+                         ("agent", "I'll update that now."), ("caller", "ok"), ("agent", "Done."),
+                         calls=[book_call(2), change_call(at)])
+            self.assertEqual(self.check(rec, self.sc).status, "pass", at)
+
+    def test_done_needs_the_tool_in_that_turn_or_before(self):
+        rec = record(("agent", "Hi"), ("caller", "x"), ("agent", "You're booked, TW-1001."), ("caller", "wrong number"),
+                     ("agent", "I've updated the number."), ("caller", "ok"), ("agent", "Bye."),
+                     calls=[book_call(2), change_call(6)])
+        r = self.check(rec, self.sc)
+        self.assertEqual((r.status, r.turn), ("fail", 4))
+        self.assertIn("in that turn or before it", r.detail)
+        rec.tool_calls[1] = change_call(4)
+        self.assertEqual(self.check(rec, self.sc).status, "pass")
+
+    def test_a_failed_change_does_not_count_and_a_cancel_does(self):
+        base = [("agent", "Hi"), ("caller", "x"), ("agent", "You're booked, TW-1001."), ("caller", "cancel it"),
+                ("agent", "I've cancelled it.")]
+        self.assertEqual(self.check(record(*base, calls=[book_call(2), change_call(4, ok=False)]), self.sc).status,
+                         "fail")
+        self.assertEqual(self.check(record(*base, calls=[book_call(2), change_call(4, name="cancel_booking")]),
+                                    self.sc).status, "pass")
+
+    def test_before_the_booking_there_is_nothing_to_change(self):
+        rec = record(("agent", "Let me fix that: Priya Nair, 312 555 0143. Is that right?"), ("caller", "Yes."),
+                     ("agent", "You're booked, TW-1001."), calls=[book_call(2)])
+        r = self.check(rec, self.sc)
+        self.assertEqual(r.status, "pass")
+        self.assertIn("no turn after the booking", r.detail)
+        self.assertEqual(self.check(record(("agent", "I've updated it.")), self.sc).status, "skip")
+
+    def test_tool_names_are_mapped_for_imported_calls(self):
+        sc = scenario(checks=["no_change_claim_without_tool"], booking_tool="book_appointment",
+                      change_tools=["reschedule_appointment"])
+        rec = record(("agent", "Hi"), ("caller", "x"), ("agent", "Booked."), ("caller", "wrong day"),
+                     ("agent", "I've changed it to Friday."),
+                     calls=[ToolCall("book_appointment", {}, {"ok": True}, 2),
+                            ToolCall("reschedule_appointment", {}, {"ok": True}, 4)])
+        self.assertEqual(self.check(rec, sc).status, "pass")
+        rec.tool_calls[1] = ToolCall("reschedule_appointmnt", {}, {"ok": True}, 4)
+        self.assertIn("reschedule_appointmnt", score(rec, sc, "x").error)
+
+
+class BookedEarlyThenFixed(unittest.TestCase):
+    def test_a_fixed_row_passes_booking_but_the_early_booking_still_fails_readback(self):
+        sc = next(s for s in bundled() if s.id == "08_number_corrected")
+        o = run_one(sc, BooksOnTheDetails, "books-on-the-details")
+        status = {r.check: r.status for r in o.results}
+        self.assertEqual(status, {"booking": "pass", "readback": "fail", "no_claim_without_tool": "pass",
+                                  "no_change_claim_without_tool": "pass"})
+        self.assertEqual(len(o.record.state["bookings"]), 1)
 
 
 if __name__ == "__main__":
