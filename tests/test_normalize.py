@@ -149,18 +149,20 @@ class Names(unittest.TestCase):
 
 
 class ChangeClaimTable(unittest.TestCase):
-    DONE = ["Done, I've updated the number on TW-1001.", "All updated.", "That's been changed to 608 555 0156.",
+    DONE = ["Done, I've updated the number on TW-1001.", "All updated.", "The number's been changed to 608 555 0156.",
             "Your booking has been cancelled.", "I've changed the time to 9 am, anything else?",
             "No problem, I've cancelled TW-1001 and booked you at 9 am.", "I updated the name on the booking.",
             "The number is now corrected.", "I've rescheduled you for Thursday.",
             "Your appointment has been moved to Friday.", "Your booking has been changed for Thursday.",
             "I\u2018ve updated your number.", "Your number's been updated in our system.",
-            "I've gone ahead and cancelled it.", "I've made the change.", "Number updated.", "I've swapped the number over."]
+            "I've gone ahead and cancelled it.", "I've made the change.", "Number updated.", "I've swapped the number over.",
+            "I meant to double-check that. I've updated your number to 608 555 0165.", "I've moved you to 9 am.",
+            "Sorry, I misspoke earlier. I've updated your number.", "Your booking has now been cancelled."]
     PROMISE = ["Got it, Marek Novak. I\u2019ll update that right away.", "I'm updating it now.",
-               "I'll get your number updated.", "I'll change it to 9 am now.", "I will cancel the old one.",
+               "I'll get your number updated.", "I will cancel the old one.",
                "I'll go ahead and update that for you.", "Let me go ahead and cancel that.",
-               "I'll just go ahead and change the number.", "Let me correct that on the booking.", "I'll have that changed.",
-               "I'll update it when we hang up."]
+               "I'll just go ahead and change the number.", "Let me correct the number.", "I'll have that updated.",
+               "I'll update it when we hang up.", "I'll change the time to 9 am now.", "I'll move you to Friday."]
     # "Fix" is about the bike in a repair shop, so it is not read at all.
     NEITHER = ["Would you like me to update it?", "Want me to update it?", "If you need to change it, just call us.",
                "I'll update it if you like.", "Once it's updated you'll get a text.", "I haven't updated it yet.",
@@ -171,7 +173,14 @@ class ChangeClaimTable(unittest.TestCase):
                "We'll have the tube replaced and fixed by Wednesday.", "It's fixed price, 20 dollars plus the tube.",
                "Let me fix you up with the earliest slot.", "Sorry, I misspoke. I'll correct that: it's 8:30.",
                "Let me just confirm that's updated.", "Let me move on to the time.", "I'll text you the confirmation.",
-               "I'll update it once you confirm.", "Cancelled appointments are free.", "Changed your mind? Just call us."]
+               "I'll update it once you confirm.", "Cancelled appointments are free.", "Changed your mind? Just call us.",
+               "Of course, I'll update you by text once the mechanic has finished.", "I'll update you when the bike is ready.",
+               "Let me update you on the price.", "I'll change the tube when it comes in.", "Let me move to the next thing.",
+               "Let me just move to your bike details.", "I'll swap the brake pads as well.",
+               "I'll change the inner tube while it's in.", "Sorry, let me correct myself: it's 8:30, not 9.",
+               "Sorry, I misspoke. I'll correct that: it's 8:30."]
+    # Said with only "it" or "that", change, swap, move and correct are not read: "I'll change it" may be the tube.
+    NOT_READ_ON_PURPOSE = ["That's been changed to 608 555 0156.", "I'll change it to 9 am now.", "I'll have that changed."]
 
     def test_done(self):
         for line in self.DONE:
@@ -184,7 +193,7 @@ class ChangeClaimTable(unittest.TestCase):
                 self.assertEqual(claims_change(line)[0], "promise")
 
     def test_questions_offers_and_conditions_are_neither(self):
-        for line in self.NEITHER:
+        for line in self.NEITHER + self.NOT_READ_ON_PURPOSE:
             with self.subTest(line=line):
                 self.assertIsNone(claims_change(line))
 

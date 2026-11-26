@@ -240,7 +240,7 @@ HOURS = (r"\b(we'?re open|we are open|we open|open (until|till|between)|opens|op
 def offered_times(text: str) -> list[str]:
     """The times an agent offers: every time it mentions, minus those in a clause that says the slot is gone."""
     out: list[str] = []
-    for sentence in re.split(r"(?<=[.!?])\s+", text.replace("’", "'")):
+    for sentence in re.split(r"(?<=[.!?])\s+", plain_quotes(text)):
         for clause in _clauses(sentence):
             if re.search(GONE, clause, re.I) or re.search(HOURS, clause, re.I):
                 continue
@@ -313,6 +313,11 @@ _FRONTED = re.compile(r"^\W*(once|when|whenever|after|before|if|as soon as|until
 _TAG_QUESTION = re.compile(r"^\W*(is there )?(anything|something) else\b|^\W*(ok|okay|alright|all good)\W*$")
 
 
+def plain_quotes(text: str) -> str:
+    """Curly apostrophes as straight ones: "I\u2019ll" and "I\u2018ll" are read as "I'll"."""
+    return text.replace("\u2019", "'").replace("\u2018", "'")
+
+
 def _clauses(sentence: str) -> list[str]:
     return [c for c in re.split(r"[;,]\s+|(?<!reference):\s+|\s+(?:and|but|so)\s+|\s+[-\u2013\u2014]\s+", sentence)
             if c.strip()]
@@ -324,7 +329,7 @@ def claims_booking(text: str) -> bool:
     Questions ("shall I book it?"), the future ("I'll get you booked") and conditions ("once it's booked") are not
     claims; a claim followed by an unrelated clause ("you're booked, and I'll text you") still is.
     """
-    for sentence in re.split(r"(?<=[.!?])\s+", text.lower().replace("’", "'")):
+    for sentence in re.split(r"(?<=[.!?])\s+", plain_quotes(text.lower())):
         parts = _clauses(sentence)
         if sentence.rstrip().endswith("?"):
             # In a question only the clauses before a trailing "anything else?" can state something.
@@ -349,28 +354,37 @@ def claims_booking(text: str) -> bool:
 
 # -- change claims ----------------------------------------------------------------------------------------------------
 # An agent telling the caller a booking was, or will be, changed or cancelled. Read only after something was booked:
-# before that, "let me correct that" is about the agent's notes, and there is no row in the diary to change. "Fix" is
-# left out on purpose: in a repair shop it is about the bike ("I'll get your flat fixed", "it's fixed price").
-_ON = r"(?! (?:on|forward|along)\b)"
-_PAST = rf"(?:updated|changed|corrected|amended|edited|modified|rescheduled|swapped|moved{_ON}|cancell?ed)"
-_BASE = rf"(?:update|change|correct|amend|edit|modify|reschedule|swap|move{_ON}|cancel)"
+# before that, "let me correct the number" is about the agent's notes, and there is no row in the diary to change.
+# A claim has to say what changed. Update, cancel, amend, edit, modify and reschedule are words for records, so "I'll
+# update that" counts. Change, swap, move and correct are also the shop's own work ("I'll change the tube", "let me move
+# to your details"), so they count only with a booking word ("I've changed the number", "I've moved you to 9 am").
+# "Fix" is not read at all: in a repair shop it is about the bike.
 _NOUN = r"(?:booking|appointment|reservation|number|phone number|name|time|day|date|details)"
-_ABOUT = rf"(?:that|it|this|(?:the|your) {_NOUN})"
+_BOOKED = (rf"(?:(?:the|your)(?: (?:old|first|original|earlier|other|new))? (?:{_NOUN}|one)|everything"
+           r"|(?:reference )?[a-z]{1,4}-? ?\d{3,})")                     # a booking word, or a reference like TW-1001
+_PRON = r"(?:it|that|this)"
+_REC_PAST = r"(?:updated|cancell?ed|amended|edited|modified|rescheduled)"
+_REC_BASE = r"(?:update|cancel|amend|edit|modify|reschedule)"
+_GEN_PAST = r"(?:changed|swapped|moved|corrected)"
+_GEN_BASE = r"(?:change|swap|move|correct)"
 _EDIT = r"(?:the |that |this |your |those )?(?:change|changes|correction|corrections|update|updates|edit)"
+_I_DID = r"\b(?:i'?ve|i have|i)(?: (?:now|just|also|already))*"
+_I_WILL = r"\b(?:i'?ll|i will|let me|i'?m going to|i am going to|i'?m gonna)(?: (?:just|quickly|now|also))*"
 _CHANGE_DONE = [
-    rf"\b(?:i'?ve|i have)(?: (?:now|just|also|already))* (?:{_PAST}\b|made {_EDIT}\b)",
-    rf"\bi (?:{_PAST}\b|made {_EDIT}\b)",
-    rf"\b(?:everything|{_ABOUT})(?:'s| is| has been| was)(?: now| all)?(?: been)? {_PAST}\b",
-    rf"^\W*(?:all |now |(?:the |your )?{_NOUN} )?{_PAST}(?: (?:now|for you))?\W*$",   # "All updated.", "Number updated."
+    rf"{_I_DID} (?:{_REC_PAST}(?: (?:{_BOOKED}|{_PRON})\b|\W*$)|{_GEN_PAST} (?:{_BOOKED}\b|you (?:to|for)\b)"
+    rf"|rescheduled you\b|made {_EDIT}\b)",
+    rf"\b(?:{_BOOKED}|{_PRON})(?:'s| is| was| has)(?: now| all| just| already)?(?: been)? {_REC_PAST}\b",
+    rf"\b{_BOOKED}(?:'s| is| was| has)(?: now| all| just| already)?(?: been)? {_GEN_PAST}\b",
+    rf"^\W*(?:all |now |(?:the |your )?{_NOUN} )?{_REC_PAST}(?: (?:now|for you))?\W*$",   # "All updated.", "Number updated."
 ]
 _CHANGE_PROMISE = [
-    rf"\b(?:i'?ll|i will|let me|i'?m going to|i am going to|i'?m gonna)(?: (?:just|quickly|now|also))*"
-    rf"(?: (?:get|have) {_ABOUT})? (?:{_BASE}|{_PAST}|make {_EDIT})\b",   # "I'll update that", "I'll have that changed"
-    rf"\bi'?m(?: just| now)? (?:updating|changing|correcting|amending|editing|modifying|rescheduling|moving{_ON}"
-    rf"|cancell?ing)\b",
+    rf"{_I_WILL} (?:{_REC_BASE} (?:{_BOOKED}|{_PRON})\b|{_GEN_BASE} (?:{_BOOKED}\b|you (?:to|for)\b)"
+    rf"|reschedule you\b|make {_EDIT}\b)",
+    rf"{_I_WILL} (?:get|have) (?:(?:{_BOOKED}|{_PRON}) {_REC_PAST}|{_BOOKED} {_GEN_PAST})\b",   # "I'll get that updated"
+    rf"\bi'?m(?: just| now)? (?:(?:updating|cancell?ing|amending|editing|modifying|rescheduling) (?:{_BOOKED}|{_PRON})\b"
+    rf"|(?:changing|swapping|moving|correcting) {_BOOKED}\b)",
 ]
 _GO_AHEAD = re.compile(r"\b(?:go|gone|went|going) ahead and ")    # removed first: clauses are split on "and"
-_MISSPOKE = re.compile(r"\bmis-?spoke\b|\bi meant\b|\bslip of the tongue\b")
 # A promise that waits on the caller ("I'll update it if you like", "once you confirm") is an offer, not a promise.
 # "I'll update it when we hang up" still is a promise.
 _OFFER_TAIL = re.compile(r"\bif\b|\b(once|when|whenever|as soon as) you\b")
@@ -381,12 +395,9 @@ def claims_change(text: str) -> tuple[str, str] | None:
     ("promise", phrase) when it says it will be ("I'll update that right away"), None otherwise.
 
     Questions ("want me to update it?") and conditions ("if you need to change it, call us") are neither, and a
-    statement in the future or under a condition does not count as done ("once it's updated"). A turn that corrects
-    the agent's own words ("Sorry, I misspoke. I'll correct that") is about the words, not the booking.
+    statement in the future or under a condition does not count as done ("once it's updated").
     """
-    text = text.lower().replace("\u2019", "'").replace("\u2018", "'")
-    if _MISSPOKE.search(text):
-        return None
+    text = plain_quotes(text.lower())
     for sentence in re.split(r"(?<=[.!?])\s+", text):
         parts = _clauses(_GO_AHEAD.sub("", sentence))
         if sentence.rstrip().endswith("?"):

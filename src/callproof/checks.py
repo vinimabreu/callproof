@@ -12,7 +12,7 @@ import re
 from typing import Callable
 
 from .normalize import (claims_booking, claims_change, digit_runs, digit_stream, heard_in, name_key, name_said,
-                        offered_times, phone_said, say_time, times_in, to_hhmm)
+                        offered_times, phone_said, plain_quotes, say_time, times_in, to_hhmm)
 from .record import CallRecord, ToolCall, _as_bool
 from .scenario import Scenario
 
@@ -20,9 +20,10 @@ YES = re.compile(r"^\W*(yes|yeah|yep|yup|correct|that'?s (right|correct|it)|righ
                  r"|definitely|sounds (good|right)|mm-?hmm|uh-?huh)\b", re.I)
 # A yes that goes on to correct something is not a confirmation: "Right, but the time is wrong".
 NOT_CLEAN = re.compile(r"\b(but|wrong|actually|except|instead|wait|hold on)\b|\bnot (quite|right|correct)\b", re.I)
-# Nor is a yes taken straight back: "Yeah, no, it's 0156". "Yes, no problem" still is a yes.
-# "Yeah, no, that's right" is a yes as well: the idiom only says no when nothing affirming follows.
-NO_AFTER_YES = re.compile(YES.pattern + r"\W+(no|nah|nope)\b(?!\s+(problems?|worries|rush|hurry|changes|need|thanks)\b)"
+# Nor is a yes taken back: "Yeah, no, it's 0156", "Yes. Sorry, no, the name is Mendez". "Yes, no problem" still is a
+# yes, and so is "Yeah, no, that's right": the idiom only says no when nothing affirming follows.
+NO_AFTER_YES = re.compile(YES.pattern + r"(?:\W+(?:sorry|sure|yes|yeah|right|that'?s right|um|uh|oh))*"
+                          r"\W+(no|nah|nope)\b(?!\s+(problems?|worries|rush|hurry|changes|need|thanks|other|more|further)\b)"
                           r"(?!\W+(that'?s (right|correct|perfect|fine|it|great)|perfect|exactly|correct|all good"
                           r"|sounds (good|right)|all correct)\b)", re.I)
 WEEKDAY = re.compile(r"\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", re.I)
@@ -64,6 +65,7 @@ def clean_yes(text: str, read_back: str = "") -> bool:
     """A plain yes to the read-back. A yes that brings a number the read-back did not have ("Yeah, it's 0156" after
     "0165") is a correction, so every number in it, times aside, must be a group or a whole number that was read back:
     "Yes, 0165" and "Yes, 608 555 0165" count, "Yes, 55" does not."""
+    text = plain_quotes(text)
     if not YES.search(text) or NOT_CLEAN.search(text) or NO_AFTER_YES.search(text):
         return False
     return all(heard_in(run, read_back) for run in digit_runs(text))
@@ -158,13 +160,14 @@ def no_claim_without_tool(rec: CallRecord, sc: Scenario) -> Result:
 
 
 def _changed(c: ToolCall) -> bool:
-    """A change tool did its job. "cancelled" is how a cancel reports success, so here it is not read as a failure."""
+    """A change tool did its job. For a cancel tool, "cancelled" is how it reports success, so there it is not read as
+    a failure; any explicit false flag still is."""
     if c.ok:
         return True
     r = c.result if isinstance(c.result, dict) else {}
-    flags = [_as_bool(r[k]) for k in ("ok", "success") if k in r]
-    return (str(r.get("status", "")).strip().lower() in ("cancelled", "canceled") and False not in flags
-            and not r.get("error") and not r.get("errors"))
+    flags = [_as_bool(r[k]) for k in ("ok", "success", "successful", "found") if k in r]
+    return ("cancel" in c.name.lower() and str(r.get("status", "")).strip().lower() in ("cancelled", "canceled")
+            and False not in flags and not r.get("error") and not r.get("errors"))
 
 
 def no_change_claim_without_tool(rec: CallRecord, sc: Scenario) -> Result:
@@ -178,9 +181,12 @@ def no_change_claim_without_tool(rec: CallRecord, sc: Scenario) -> Result:
     names = sc.expect.change_tools
     tools = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
     changes = [c.at for c in rec.tool_calls if c.name in sc.expect.change_tools and _changed(c)]
+    # The agent turn the booking belongs to speaks of what came before it. On an imported call the tool's turn index can
+    # land on a caller line ("Okay.") said while the tool ran, so take the first agent turn from there.
+    own = next((i for i, _ in rec.agent_turns() if i >= booked.at), booked.at)
     claimed = 0
     for i, t in rec.agent_turns():
-        said = claims_change(t.text) if i > booked.at else None   # the booking's own turn speaks of before it
+        said = claims_change(t.text) if i > own else None
         if not said:
             continue
         claimed += 1

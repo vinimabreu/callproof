@@ -385,7 +385,9 @@ class YesMeansYes(unittest.TestCase):
 
     def test_a_yes_that_goes_on_to_correct_is_not_a_yes(self):
         for said in ("Yeah, no, it's 0156.", "Yeah no, the day is wrong.", "Yes. Nope, Thursday.", "Yeah, it's 0165.",
-                     "Yes, it's 608 555 0165.", "Yes, 55.", "Yeah, five five oh.", "Yes, that's right, ending in six."):
+                     "Yes, it's 608 555 0165.", "Yes, 55.", "Yeah, five five oh.", "Yes, that's right, ending in six.",
+                     "Yes. Sorry, no, the name is Mendez.", "Yes, that's right. Nope, it's Thursday.",
+                     "Yeah yeah, no, the day is Friday.", "Yes, sure. Nah, Thursday."):
             with self.subTest(said=said):
                 self.assertFalse(clean_yes(said, self.READ_BACK))
 
@@ -393,7 +395,8 @@ class YesMeansYes(unittest.TestCase):
         for said in ("Yes, that's right.", "Yes, no problem.", "Yeah, no worries.", "Yes, 8:30 works.",
                      "Yes, 608 555 0156.", "Yeah, eight thirty is fine.", "Yes, 0156.", "Yes, 8.30 works.",
                      "Yes, that's right. No other questions.", "Yes. And no, nothing else.", "Yes, 9 am is fine.",
-                     "Yes, no need.", "Yes, see you at 9.", "Yeah, no, that's perfect."):
+                     "Yes, no need.", "Yes, see you at 9.", "Yeah, no, that's perfect.", "That\u2019s right.",
+                     "Yeah, no, that\u2019s perfect."):
             with self.subTest(said=said):
                 self.assertTrue(clean_yes(said, self.READ_BACK))
 
@@ -430,8 +433,8 @@ class ChangeClaims(unittest.TestCase):
                      calls=[book_call(2)])
         r = self.check(rec, self.sc)
         self.assertEqual((r.status, r.turn), ("fail", 4))
-        self.assertIn('says "I\u2019ll update" after the booking; no update_booking, cancel_booking or add_to_booking',
-                      r.detail)
+        self.assertIn('says "I\u2019ll update that" after the booking; no update_booking, cancel_booking or '
+                      'add_to_booking', r.detail)
 
     def test_a_promise_kept_in_the_same_turn_or_later_passes(self):
         for at in (4, 6):
@@ -472,10 +475,26 @@ class ChangeClaims(unittest.TestCase):
                 ("agent", "I've cancelled your appointment.")]
         for result, status in (({"status": "cancelled"}, "pass"), ({"status": "cancelled", "successful": True}, "pass"),
                                ({"status": "cancelled", "ok": False}, "fail"),
+                               ({"status": "cancelled", "successful": False}, "fail"),
+                               ({"status": "cancelled", "found": False}, "fail"),
                                ({"status": "cancelled", "error": "no such booking"}, "fail")):
             rec = record(*base, calls=[ToolCall("book_appointment", {}, {"ok": True}, 2),
                                        ToolCall("cancel_appointment", {}, result, 4)])
             self.assertEqual(self.check(rec, sc).status, status, result)
+
+    def test_cancelled_is_only_a_success_for_a_cancel_tool(self):
+        rec = record(("agent", "Hi"), ("caller", "x"), ("agent", "You're booked, TW-1001."), ("caller", "wrong number"),
+                     ("agent", "I've updated the number."),
+                     calls=[book_call(2), ToolCall("update_booking", {}, {"status": "cancelled"}, 4)])
+        self.assertEqual(self.check(rec, self.sc).status, "fail")
+
+    def test_an_imported_tool_index_on_a_caller_line_still_skips_the_booking_turn(self):
+        # Retell gives the tool the index of the next turn; a caller "Okay." said while it ran pushes the agent's
+        # confirmation one turn later.
+        rec = record(("agent", "One moment while I book that."), ("caller", "Okay."),
+                     ("agent", "Thanks, I've updated the number. You're booked in, TW-1001."),
+                     calls=[book_call(1)])
+        self.assertEqual(self.check(rec, self.sc).status, "pass")
 
     def test_extras_added_with_add_to_booking_count_as_a_change(self):
         rec = record(("agent", "Hi"), ("caller", "x"), ("agent", "You're booked, TW-1001."), ("caller", "gears too"),
@@ -495,7 +514,7 @@ class ChangeClaims(unittest.TestCase):
         sc = scenario(checks=["no_change_claim_without_tool"], booking_tool="book_appointment",
                       change_tools=["reschedule_appointment"])
         rec = record(("agent", "Hi"), ("caller", "x"), ("agent", "Booked."), ("caller", "wrong day"),
-                     ("agent", "I've changed it to Friday."),
+                     ("agent", "I've rescheduled it to Friday."),
                      calls=[ToolCall("book_appointment", {}, {"ok": True}, 2),
                             ToolCall("reschedule_appointment", {}, {"ok": True}, 4)])
         self.assertEqual(self.check(rec, sc).status, "pass")

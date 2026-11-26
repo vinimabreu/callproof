@@ -312,10 +312,13 @@ with the list of what is allowed.
   that", "I've made the change", "your appointment has been moved"), clock times and times in words ("nine-thirty",
   "half eight", "quarter past nine", "noon"), read-backs and a plain yes. Each pattern, and each look-alike it refuses
   ("8 am is booked", "once it's booked", "I haven't booked it yet", "want me to update it?", "I'll update it if you
-  like", "we close at 5", "2 or 3 days"), is pinned in `tests/test_normalize.py`. Change words said in the turn that
-  books, or before it, are not read: there is no booking yet to change. "Fix" is not read at all, because in a repair
-  shop it is about the bike ("I'll get your flat fixed"). "I've noted the new number" or "I've put it on the booking"
-  is not read as a change either. A phrasing outside them is missed, not guessed. One miss is on purpose: "I have you down for Thursday" is how many
+  like", "I'll update you by text", "I'll change the tube", "we close at 5", "2 or 3 days"), is pinned in
+  `tests/test_normalize.py`. A change claim has to say what changed: update, cancel and reschedule count with "it" or
+  "that", while change, swap, move and correct, which are also the shop's own work, count only with a booking word ("I've
+  changed the number", "I've moved you to 9 am"), so "I'll change it to 9 am" is not read. "Fix" is not read at all,
+  because in a repair shop it is about the bike. Change words said in the turn that books, or before it, are not read:
+  there is no booking yet to change. "I've noted the new number" is not read as a change either. A phrasing outside
+  them is missed, not guessed. One miss is on purpose: "I have you down for Thursday" is how many
   agents start a read-back, so it is not counted as a claim. The day filter of `times_from_diary` reads weekday names,
   not dates or "tomorrow".
 - The caller recognises questions by common English phrasing. A question it does not recognise at all ends the call as
@@ -337,7 +340,7 @@ with the list of what is allowed.
 python -m unittest discover -s tests -v
 ```
 
-150 tests, standard library only, no network: the shop's rules (including changing and cancelling a booking), the caller's reactions and corrections, every check
+152 tests, standard library only, no network: the shop's rules (including changing and cancelling a booking), the caller's reactions and corrections, every check
 on hand-built records (including the phrasings each pattern must and must not match), the bug matrix, correct agents
 that word things differently and must still pass, the Retell importer, the chat driver against a local fake of the
 completions endpoint, and the CLI, including the records and scenario files it must refuse. CI runs them on Linux and
