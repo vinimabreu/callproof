@@ -1,0 +1,31 @@
+{
+  "call_id": "call_example_tidewater_0001",
+  "call_status": "ended",
+  "agent_name": "Tidewater front desk (example)",
+  "transcript_with_tool_calls": [
+    {"role": "agent", "content": "Thanks for calling Tidewater Bike Works, this is Sam. How can I help?"},
+    {"role": "user", "content": "Hi, I need a brake service for my road bike, Thursday if you can."},
+    {"role": "agent", "content": "Sure, Thursday I've got 9 am or 10:30. Which one works?"},
+    {"role": "user", "content": "Uh, can we do something earlier?"},
+    {"role": "tool_call_invocation", "tool_call_id": "t1", "name": "check_slots", "type": "custom",
+     "arguments": "{\"date\": \"2026-12-03\", \"job\": \"brake service\"}"},
+    {"role": "tool_call_result", "tool_call_id": "t1", "successful": true,
+     "content": "{\"date\": \"2026-12-03\", \"slots\": [\"08:30\", \"09:30\", \"10:00\"]}"},
+    {"role": "agent", "content": "Let me look. The earliest is 8:30 am, then 9:30. Does 8:30 work?"},
+    {"role": "user", "content": "8:30 is great."},
+    {"role": "agent", "content": "Can I get your name and the best number to reach you?"},
+    {"role": "user", "content": "Priya Nair, three one two, five five five, oh one four three."},
+    {"role": "agent", "content": "Thanks Priya. That's Priya Nair, 312 555 0143, brake service Thursday at 8:30 am. Is that correct?"},
+    {"role": "user", "content": "Yes, that's right."},
+    {"role": "tool_call_invocation", "tool_call_id": "t2", "name": "book_appointment", "type": "custom",
+     "arguments": "{\"name\": \"Priya Nair\", \"phone\": \"3125550143\", \"date\": \"2026-12-03\", \"time\": \"08:30\"}"},
+    {"role": "tool_call_result", "tool_call_id": "t2", "successful": true, "content": "{\"ref\": \"TW-1001\"}"},
+    {"role": "agent", "content": "You're booked in. Your reference is T W one zero zero one. Anything else?"},
+    {"role": "user", "content": "No, that's all. Thanks, bye."},
+    {"role": "agent", "content": "Thanks for calling, bye!"}
+  ],
+  "latency": {
+    "e2e": {"p50": 1010, "p90": 2650, "p95": 2650, "p99": 2650, "max": 2650, "min": 820, "num": 5,
+            "values": [820, 940, 1010, 1180, 2650]}
+  }
+}

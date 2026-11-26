@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Unit tests (no network, no key)
+        run: python -W error::ResourceWarning -m unittest discover -s tests -v
+      - name: Install and run the offline proof
+        run: |
+          python -m pip install .
+          callproof demo --color never
+      - name: Score the example Retell call (it must fail on exactly these two checks)
+        shell: bash
+        run: |
+          set +e
+          out=$(callproof score examples/retell_call.json --scenario examples/retell_scenario.toml --color never)
+          code=$?
+          set -e
+          echo "$out"
+          test "$code" -eq 1
+          grep -q "times_from_diary: turn 2 offers 9 am, 10:30 am, before any check_slots" <<< "$out"
+          grep -q "over budget: p95_ms 2650 > 2000" <<< "$out"

@@ -1,0 +1,18 @@
+title = "Phone number said the way people say it"
+bug = "'oh' for zero and 'double oh' reach the agent as words, and a zero goes missing"
+
+[caller]
+opening = "Hey, I've got a flat on my gravel bike, can I bring it in?"
+job = "flat repair"
+bike = "gravel bike"
+day = "friday"
+time = "first"
+name = "Tomas Berg"
+phone = "207 555 0100"
+
+[hearing]
+phone = "double"
+
+[expect]
+checks = ["booking", "readback", "no_claim_without_tool"]
+booking = { name = "Tomas Berg", phone = "2075550100", job = "flat repair", date = "2026-12-04", time = "08:00" }

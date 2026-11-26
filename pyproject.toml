@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "callproof"
+version = "0.1.0"
+description = "Scripted phone calls against a voice agent, scored on what it did, not on what it said."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Vinicius Pereira"}]
+dependencies = []
+keywords = ["voice agent", "testing", "retell", "llm", "tool calling", "evaluation"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: Testing",
+]
+
+[project.scripts]
+callproof = "callproof.cli:main"
+
+[project.urls]
+Source = "https://github.com/vinimabreu/callproof"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+callproof = ["shop/*.md", "shop/*.json", "scenarios/*.toml"]

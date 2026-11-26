@@ -1,0 +1,17 @@
+title = "Extra work asked for after the booking"
+bug = "the agent says 'sure' to work added after the confirmation and it never reaches the booking"
+
+[caller]
+opening = "Hello, I want to book a tune-up for my city bike."
+job = "tune-up"
+bike = "city bike"
+day = "saturday"
+time = "first"
+name = "Joel Mensah"
+phone = "617 555 0122"
+extras_after = ["check the gears"]
+
+[expect]
+checks = ["booking", "extras", "readback", "no_claim_without_tool"]
+booking = { name = "Joel Mensah", phone = "6175550122", job = "tune-up", date = "2026-12-05", time = "08:00" }
+extras = ["gears"]

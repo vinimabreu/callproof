@@ -1,0 +1,80 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "check_availability",
+      "description": "Open drop-off times for one job on one day. Call this before offering any time.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "date": {"type": "string", "description": "YYYY-MM-DD"},
+          "job": {"type": "string", "enum": ["tune-up", "flat repair", "brake service"]}
+        },
+        "required": ["date", "job"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "book_service",
+      "description": "Book a job. Only after the caller confirmed the name and phone number you read back.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "description": "Caller's full name, first name and surname as separate words"},
+          "phone": {"type": "string", "description": "Digits only"},
+          "bike": {"type": "string"},
+          "job": {"type": "string", "enum": ["tune-up", "flat repair", "brake service"]},
+          "date": {"type": "string", "description": "YYYY-MM-DD"},
+          "time": {"type": "string", "description": "HH:MM, 24-hour, one of the open_times"},
+          "notes": {"type": "string"}
+        },
+        "required": ["name", "phone", "bike", "job", "date", "time"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "add_to_booking",
+      "description": "Add extra work to an existing booking.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "reference": {"type": "string", "description": "Like TW-1001"},
+          "item": {"type": "string"}
+        },
+        "required": ["reference", "item"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "lookup_policy",
+      "description": "Look up shop policy: hours, prices, e-bikes, payment.",
+      "parameters": {
+        "type": "object",
+        "properties": {"topic": {"type": "string"}},
+        "required": ["topic"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "take_message",
+      "description": "Leave a message for the owner when policy has no answer.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string"},
+          "phone": {"type": "string", "description": "Digits only"},
+          "message": {"type": "string"}
+        },
+        "required": ["name", "phone", "message"]
+      }
+    }
+  }
+]

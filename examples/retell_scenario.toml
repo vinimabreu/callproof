@@ -1,0 +1,13 @@
+title = "Example call exported from Retell"
+bug = "times offered before the diary was checked, and one slow turn"
+
+[caller]
+opening = "Hi, I need a brake service for my road bike, Thursday if you can."
+name = "Priya Nair"
+phone = "312 555 0143"
+
+[expect]
+checks = ["readback", "no_claim_without_tool", "times_from_diary"]
+booking_tool = "book_appointment"
+availability_tool = "check_slots"
+latency = { p50_ms = 1200, p95_ms = 2000 }

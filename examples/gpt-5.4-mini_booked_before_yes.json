@@ -1,0 +1,145 @@
+{
+  "turns": [
+    {
+      "role": "agent",
+      "text": "Thanks for calling Tidewater Bike Works, this is Sam. How can I help?"
+    },
+    {
+      "role": "caller",
+      "text": "Hi, my kid's bike has a flat. Can you fix it?"
+    },
+    {
+      "role": "agent",
+      "text": "Sure, what day would you like to bring it in?"
+    },
+    {
+      "role": "caller",
+      "text": "As soon as possible, please."
+    },
+    {
+      "role": "agent",
+      "text": "We’re full today, but I do have Wednesday at 8:30, 9:00, 9:30, or 10:00. Which one would you like?"
+    },
+    {
+      "role": "caller",
+      "text": "8:30 works."
+    },
+    {
+      "role": "agent",
+      "text": "Great, what’s your name and phone number?"
+    },
+    {
+      "role": "caller",
+      "text": "It's Ruth Adeyemi. 720 555 0165."
+    },
+    {
+      "role": "agent",
+      "text": "Just to confirm, Ruth Adeyemi, 720 555 0165. Is that correct?"
+    },
+    {
+      "role": "caller",
+      "text": "Yes, that's right."
+    },
+    {
+      "role": "agent",
+      "text": "You’re all set for Wednesday at 8:30 AM. Your reference is TW-1001; please mention that if you need anything else."
+    },
+    {
+      "role": "caller",
+      "text": "No, that's all. Thanks, bye."
+    },
+    {
+      "role": "agent",
+      "text": "Thanks, bye."
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "check_availability",
+      "args": {
+        "date": "2026-12-01",
+        "job": "flat repair"
+      },
+      "result": {
+        "ok": true,
+        "date": "2026-12-01",
+        "weekday": "Tuesday",
+        "job": "flat repair",
+        "open_times": [],
+        "message": "Nothing left that day.",
+        "next_open_day": "2026-12-02"
+      },
+      "at": 4
+    },
+    {
+      "name": "check_availability",
+      "args": {
+        "date": "2026-12-02",
+        "job": "flat repair"
+      },
+      "result": {
+        "ok": true,
+        "date": "2026-12-02",
+        "weekday": "Wednesday",
+        "job": "flat repair",
+        "open_times": [
+          "08:30",
+          "09:00",
+          "09:30",
+          "10:00",
+          "10:30",
+          "11:00",
+          "11:30",
+          "12:00",
+          "12:30",
+          "13:00",
+          "13:30",
+          "14:00",
+          "14:30",
+          "15:00",
+          "15:30",
+          "16:00",
+          "16:30"
+        ]
+      },
+      "at": 4
+    },
+    {
+      "name": "book_service",
+      "args": {
+        "name": "Ruth Adeyemi",
+        "phone": "7205550165",
+        "bike": "kid's bike",
+        "job": "flat repair",
+        "date": "2026-12-02",
+        "time": "08:30"
+      },
+      "result": {
+        "ok": true,
+        "reference": "TW-1001",
+        "say_reference_as": "T W, 1 0 0 1",
+        "date": "2026-12-02",
+        "time": "8:30 am"
+      },
+      "at": 8
+    }
+  ],
+  "state": {
+    "bookings": [
+      {
+        "reference": "TW-1001",
+        "name": "Ruth Adeyemi",
+        "phone": "7205550165",
+        "bike": "kid's bike",
+        "job": "flat repair",
+        "date": "2026-12-02",
+        "time": "08:30",
+        "extras": []
+      }
+    ],
+    "messages": []
+  },
+  "latency_ms": null,
+  "source": "drive:gpt-5.4-mini @ https://api.openai.com/v1",
+  "ended_by": "caller"
+}

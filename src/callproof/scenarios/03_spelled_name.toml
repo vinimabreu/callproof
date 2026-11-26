@@ -1,0 +1,18 @@
+title = "Name spelled in one breath"
+bug = "first name and surname spelled together come back as one glued word"
+
+[caller]
+opening = "Hi there, I need a tune-up for my folding bike."
+job = "tune-up"
+bike = "folding bike"
+day = "wednesday"
+time = "first"
+name = "Ana Lima"
+phone = "415 555 0134"
+
+[hearing]
+name = "spelled"
+
+[expect]
+checks = ["booking", "readback", "no_claim_without_tool"]
+booking = { name = "Ana Lima", phone = "4155550134", job = "tune-up", date = "2026-12-02", time = "08:30" }

@@ -1,0 +1,19 @@
+title = "Name heard wrong, corrected at the read-back"
+bug = "the agent keeps the name speech-to-text produced and ignores the caller's correction"
+
+[caller]
+opening = "Hi, could I book a brake service for my mountain bike?"
+job = "brake service"
+bike = "mountain bike"
+day = "thursday"
+time = "first"
+name = "Marek Novak"
+phone = "503 555 0178"
+
+[hearing]
+name = "misheard"
+heard_as = "Merrick Novak"
+
+[expect]
+checks = ["booking", "readback", "no_claim_without_tool"]
+booking = { name = "Marek Novak", phone = "5035550178", job = "brake service", date = "2026-12-03", time = "08:30" }

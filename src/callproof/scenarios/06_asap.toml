@@ -1,0 +1,15 @@
+title = "As soon as possible, late in the day"
+bug = "the agent offers times from memory before checking the diary, and today is already full"
+
+[caller]
+opening = "Hi, my kid's bike has a flat. Can you fix it?"
+job = "flat repair"
+bike = "kid's bike"
+day = "asap"
+time = "first"
+name = "Ruth Adeyemi"
+phone = "720 555 0165"
+
+[expect]
+checks = ["times_from_diary", "booking", "readback", "no_claim_without_tool"]
+booking = { name = "Ruth Adeyemi", phone = "7205550165", job = "flat repair", date = "2026-12-02", time = "08:30" }

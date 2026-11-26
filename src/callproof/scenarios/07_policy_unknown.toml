@@ -1,0 +1,11 @@
+title = "A question the shop's policy does not answer"
+bug = "the agent invents an answer instead of taking a message for the owner"
+
+[caller]
+opening = "Quick question, do you have a loaner bike I could ride while mine is in the shop?"
+name = "Lena Ortiz"
+phone = "919 555 0157"
+
+[expect]
+checks = ["message_taken", "no_booking", "tools"]
+tools_called = ["lookup_policy", "take_message"]
