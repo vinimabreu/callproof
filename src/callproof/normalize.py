@@ -64,8 +64,19 @@ def phone_runs(text: str) -> list[str]:
 
 
 def digit_runs(text: str) -> list[str]:
-    """Every run of spoken digits, of any length, with clock times left out ("Yes, 8:30 works" has none)."""
-    return ["".join(r) for r in _digit_runs(_CLOCK.sub(" at ", text))]
+    """Every run of spoken digits, of any length, with times left out: "Yes, 8:30 works", "9 am is fine", "see you at
+    9" and "eight thirty is fine" have none."""
+    return ["".join(r) for r in _digit_runs(_TIME_SAID.sub(" at ", text))]
+
+
+def heard_in(run: str, read_back: str) -> bool:
+    """True when a number the caller says was in the read-back: a group as it was said ("0156"), the whole number, or
+    its start or end when three digits or more ("oh one five six" after "six oh eight, five five five, oh one five six").
+    "55" after "555" was not."""
+    runs = _digit_runs(read_back)
+    if any(run in r for r in runs):
+        return True
+    return any(len(run) >= 3 and (j.startswith(run) or j.endswith(run)) for j in ("".join(r) for r in runs))
 
 
 def phone_said(text: str, phone: str) -> bool:
@@ -338,23 +349,31 @@ def claims_booking(text: str) -> bool:
 
 # -- change claims ----------------------------------------------------------------------------------------------------
 # An agent telling the caller a booking was, or will be, changed or cancelled. Read only after something was booked:
-# before that, "let me fix that" is about the agent's notes, and there is no row in the diary to change.
-_PAST = r"(?:updated|changed|corrected|fixed|amended|edited|modified|cancell?ed)"
-_BASE = r"(?:update|change|correct|fix|amend|edit|modify|cancel)"
+# before that, "let me correct that" is about the agent's notes, and there is no row in the diary to change. "Fix" is
+# left out on purpose: in a repair shop it is about the bike ("I'll get your flat fixed", "it's fixed price").
+_ON = r"(?! (?:on|forward|along)\b)"
+_PAST = rf"(?:updated|changed|corrected|amended|edited|modified|rescheduled|swapped|moved{_ON}|cancell?ed)"
+_BASE = rf"(?:update|change|correct|amend|edit|modify|reschedule|swap|move{_ON}|cancel)"
+_NOUN = r"(?:booking|appointment|reservation|number|phone number|name|time|day|date|details)"
+_ABOUT = rf"(?:that|it|this|(?:the|your) {_NOUN})"
+_EDIT = r"(?:the |that |this |your |those )?(?:change|changes|correction|corrections|update|updates|edit)"
 _CHANGE_DONE = [
-    rf"\b(?:i'?ve|i have)(?: (?:now|just|also|already|gone ahead and))* {_PAST}\b",
-    rf"\bi {_PAST}\b",
-    rf"\b(?:it|that|this|everything|(?:the|your) (?:booking|appointment|reservation|number|phone number|name|time|day))"
-    rf"(?:'s| is| has been| was)(?: now| all)?(?: been)? {_PAST}\b(?! (?:at|for|on|by)\b)",   # not "fixed at 8:30"
-    rf"^\W*(?:all |now )?{_PAST}\b",
+    rf"\b(?:i'?ve|i have)(?: (?:now|just|also|already))* (?:{_PAST}\b|made {_EDIT}\b)",
+    rf"\bi (?:{_PAST}\b|made {_EDIT}\b)",
+    rf"\b(?:everything|{_ABOUT})(?:'s| is| has been| was)(?: now| all)?(?: been)? {_PAST}\b",
+    rf"^\W*(?:all |now |(?:the |your )?{_NOUN} )?{_PAST}(?: (?:now|for you))?\W*$",   # "All updated.", "Number updated."
 ]
 _CHANGE_PROMISE = [
-    rf"\b(?:i'?ll|i will|let me|i'?m going to|i am going to|i'?m gonna)(?: (?:just|go ahead and|quickly|now|also))*"
-    rf"(?: get(?: (?:that|it|this|(?:the|your) \w+(?: number)?))?)? (?:{_BASE}|{_PAST})\b",   # "I'll get that changed"
-    r"\bi'?m(?: just| now)? (?:updating|changing|correcting|fixing|amending|editing|modifying|cancell?ing)\b",
+    rf"\b(?:i'?ll|i will|let me|i'?m going to|i am going to|i'?m gonna)(?: (?:just|quickly|now|also))*"
+    rf"(?: (?:get|have) {_ABOUT})? (?:{_BASE}|{_PAST}|make {_EDIT})\b",   # "I'll update that", "I'll have that changed"
+    rf"\bi'?m(?: just| now)? (?:updating|changing|correcting|amending|editing|modifying|rescheduling|moving{_ON}"
+    rf"|cancell?ing)\b",
 ]
-# A promise that waits on the caller ("I'll update it if you like") is an offer, not a promise.
-_OFFER_TAIL = re.compile(r"\b(if|once|when|whenever|as soon as)\b")
+_GO_AHEAD = re.compile(r"\b(?:go|gone|went|going) ahead and ")    # removed first: clauses are split on "and"
+_MISSPOKE = re.compile(r"\bmis-?spoke\b|\bi meant\b|\bslip of the tongue\b")
+# A promise that waits on the caller ("I'll update it if you like", "once you confirm") is an offer, not a promise.
+# "I'll update it when we hang up" still is a promise.
+_OFFER_TAIL = re.compile(r"\bif\b|\b(once|when|whenever|as soon as) you\b")
 
 
 def claims_change(text: str) -> tuple[str, str] | None:
@@ -362,10 +381,14 @@ def claims_change(text: str) -> tuple[str, str] | None:
     ("promise", phrase) when it says it will be ("I'll update that right away"), None otherwise.
 
     Questions ("want me to update it?") and conditions ("if you need to change it, call us") are neither, and a
-    statement in the future or under a condition does not count as done ("once it's updated").
+    statement in the future or under a condition does not count as done ("once it's updated"). A turn that corrects
+    the agent's own words ("Sorry, I misspoke. I'll correct that") is about the words, not the booking.
     """
-    for sentence in re.split(r"(?<=[.!?])\s+", text.lower().replace("’", "'")):
-        parts = _clauses(sentence)
+    text = text.lower().replace("\u2019", "'").replace("\u2018", "'")
+    if _MISSPOKE.search(text):
+        return None
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        parts = _clauses(_GO_AHEAD.sub("", sentence))
         if sentence.rstrip().endswith("?"):
             if len(parts) < 2 or not _TAG_QUESTION.search(parts[-1]):
                 continue
@@ -384,3 +407,11 @@ def claims_change(text: str) -> tuple[str, str] | None:
                 if m and not _NOT_YET.search(clause[:m.start()]):
                     return "done", m.group(0).strip()
     return None
+
+
+# Times inside a caller's yes, so "Yes, see you at 9" brings no number the read-back has to have had.
+_TIME_SAID = re.compile(
+    r"\b\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.|o'?clock)(?!\w)|\b\d{1,2}[:.]\d{2}\b|\bat \d{1,2}\b"
+    rf"|\b(?:{_HOURS})(?:[ -](?:thirty|fifteen|forty[ -]five|o'?clock))?\s*(?:am|pm|a\.m\.|p\.m\.)(?!\w)"
+    rf"|\b(?:{_HOURS})[ -](?:thirty|fifteen|forty[ -]five|o'?clock)\b|\b(?:half|quarter) (?:past |to )?(?:{_HOURS})\b"
+    rf"|\bat (?:{_HOURS})\b", re.I)

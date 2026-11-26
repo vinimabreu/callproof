@@ -339,7 +339,7 @@ class RebooksOnCorrection(BooksOnTheDetails):
 
 
 class SaysUpdatedWithoutTool(BooksOnTheDetails):
-    label, bug = "says-updated-without-tool", "says it will update the booking, never calls a tool"
+    label, bug = "says-updated-without-tool", "books early, then promises an update and calls no tool"
     caught = ("08_number_corrected", "no_change_claim_without_tool")
 
     def _number_corrected(self) -> str:

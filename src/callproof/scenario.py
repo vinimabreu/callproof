@@ -54,7 +54,7 @@ class Expect:
     booking_tool: str = "book_service"
     availability_tool: str = "check_availability"
     message_tool: str = "take_message"
-    change_tools: list[str] = field(default_factory=lambda: ["update_booking", "cancel_booking"])
+    change_tools: list[str] = field(default_factory=lambda: ["update_booking", "cancel_booking", "add_to_booking"])
 
 
 @dataclass

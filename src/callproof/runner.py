@@ -72,9 +72,12 @@ def tool_name_typo(rec: CallRecord, sc: Scenario) -> str:
              ("availability_tool", sc.expect.availability_tool, checks & {"times_from_diary"}),
              ("message_tool", sc.expect.message_tool, checks & {"message_taken"})]
     named += [("change_tools", t, checks & {"no_change_claim_without_tool"}) for t in sc.expect.change_tools]
+    # A tool the scenario maps under another key is not a typo of this one ("schedule_appointment" for booking,
+    # "reschedule_appointment" for changes).
+    mapped = {name for _, name, used in named if used}
     for key, name, used in named:
         if used and name not in called:
-            near = difflib.get_close_matches(name, called, n=1, cutoff=0.8)
+            near = difflib.get_close_matches(name, [c for c in called if c not in mapped], n=1, cutoff=0.8)
             if near:
                 return f"the scenario's {key} is {name!r}, but the record calls {near[0]!r}; fix the name in the scenario"
     return ""

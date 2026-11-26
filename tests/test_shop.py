@@ -111,8 +111,16 @@ class Changes(unittest.TestCase):
                 self.assertEqual(self.booking(), before)
         self.assertIn("no booking", self.shop.call("update_booking", {"reference": "TW-9999", "phone": "6085550156"})["error"])
 
+    def test_a_null_argument_means_not_given(self):
+        r = self.shop.call("update_booking", {"reference": self.ref, "phone": "6085550156", "name": None, "date": None,
+                                              "time": None})
+        self.assertTrue(r["ok"], r)
+        self.assertEqual((self.booking()["name"], self.booking()["phone"]), ("Joel Mendes", "6085550156"))
+        self.assertFalse(self.shop.call("update_booking", {"reference": None, "phone": "6085550156"})["ok"])
+
     def test_cancel_frees_the_slot_and_keeps_a_record(self):
-        self.assertTrue(self.shop.call("cancel_booking", {"reference": self.ref.lower()})["ok"])
+        self.assertTrue(self.shop.call("update_booking", {"reference": "tw 1001", "time": "09:00"})["ok"])
+        self.assertTrue(self.shop.call("cancel_booking", {"reference": "TW1001"})["ok"])
         state = self.shop.state()
         self.assertEqual((state["bookings"], [b["reference"] for b in state["cancelled"]]), ([], [self.ref]))
         self.assertIn("08:30", self.shop.call("check_availability", {"date": "2026-12-02", "job": "flat repair"})["open_times"])

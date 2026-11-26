@@ -65,6 +65,7 @@ class Shop:
             return {"ok": False, "error": f"unknown tool {tool!r}"}
         if not isinstance(args, dict):
             return {"ok": False, "error": "arguments must be an object"}
+        args = {k: v for k, v in args.items() if v is not None}   # a JSON null means the argument was not given
         try:
             return getattr(self, tool)(**args)
         except TypeError as exc:
@@ -181,7 +182,9 @@ class Shop:
 
     # -- helpers --------------------------------------------------------------------------------------------------
     def _booking(self, reference: str) -> Booking | None:
-        return self.bookings.get(str(reference).upper().replace(" ", ""))
+        """"TW-1001", "tw 1001" and "TW1001" are the same booking."""
+        key = re.sub(r"[^A-Z0-9]", "", str(reference).upper())
+        return next((b for b in self.bookings.values() if b.reference.replace("-", "") == key), None)
 
     def _parse_day(self, raw: str) -> date | dict:
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(raw).strip()):

@@ -19,7 +19,7 @@ diary is a booking.
 
 ## What it catches
 
-Every bundled scenario targets one way a phone booking goes wrong, and comes with an agent that has exactly that bug.
+Every bundled scenario targets one way a phone booking goes wrong, and comes with an agent that has that bug.
 `callproof demo` drives all of them offline and checks that each bug is caught, in its scenario, by the check named for
 it.
 
@@ -49,7 +49,7 @@ offers-before-diary        FAIL FAIL   ok   ok FAIL FAIL   ok   ok   06 times_fr
 invents-policy               ok   ok   ok   ok   ok   ok FAIL   ok   07 message_taken                 answers a question the policy does not cover
 hears-oh-as-letter           ok FAIL   ok   ok   ok   ok   ok   ok   02 booking                       drops every 'oh' from a phone number
 rebooks-on-correction      FAIL FAIL FAIL FAIL FAIL FAIL   ok FAIL   08 booking                       books early, then books again for the corrected number
-says-updated-without-tool  FAIL FAIL FAIL FAIL FAIL FAIL   ok FAIL   08 no_change_claim_without_tool  says it will update the booking, never calls a tool
+says-updated-without-tool  FAIL FAIL FAIL FAIL FAIL FAIL   ok FAIL   08 no_change_claim_without_tool  books early, then promises an update and calls no tool
 
 The correct agent passed all 8. Each of the 10 broken agents failed its scenario on the check named for its bug.
 ```
@@ -217,7 +217,8 @@ latency = { p50_ms = 1200, p95_ms = 2000 }      # p50_ms, p90_ms, p95_ms, max_ms
 ```
 
 `no_change_claim_without_tool` reads `change_tools`, the tools that change or cancel a booking (by default
-`update_booking` and `cancel_booking`), so `change_tools = ["reschedule_appointment", "cancel_appointment"]` maps yours.
+`update_booking`, `cancel_booking` and `add_to_booking`), so `change_tools = ["reschedule_appointment",
+"cancel_appointment"]` maps yours. A cancel that reports `"status": "cancelled"` counts as a success there.
 
 `examples/retell_call.json` is a made-up call for the fictional shop. Its fields follow the get-call object
 (`transcript_with_tool_calls` with `tool_call_invocation` and `tool_call_result`, `latency.e2e.values`), checked against
@@ -257,14 +258,15 @@ succeeded, a read-back against the caller's yes before the booking ran.
 | `extras` | work the caller asked for after the confirmation is on the booking (a call that ended before the caller could ask is `LOST`, not a failure) |
 | `readback` | the name and the exact number were read back in one turn, and the caller said a plain yes, before the booking tool ran. A yes that goes on to correct something ("Yeah, no, it's 0156") or brings a number the read-back did not have ("Yeah, it's 0156") is not a plain yes. An agent that booked early and fixed the booking afterwards still fails it |
 | `no_claim_without_tool` | no turn tells the caller they are booked before the booking tool succeeded |
-| `no_change_claim_without_tool` | after the booking, a turn that says it was changed or cancelled ("I've updated the number") follows a change tool that succeeded in that turn or before it, and a turn that says it will be ("I'll update that") is followed by one in that turn or later |
+| `no_change_claim_without_tool` | in the turns after the booking, a turn that says it was changed or cancelled ("I've updated the number") follows a change tool that succeeded in that turn or before it, and a turn that says it will be ("I'll update that") is followed by one in that turn or later |
 | `times_from_diary` | every time offered before the booking was in a successful availability result returned before that turn, for the weekday the turn names (a time mentioned as gone, or as opening hours, is not an offer) |
 | `message_taken` / `no_booking` | the unanswerable question became a message with the caller's name, number and something to pass on, and nothing was booked |
 | `tools` | the listed tools were called, and the forbidden ones were not |
 | `latency` | p50 / p90 / p95 / max within budget, scored only on a call the platform measured |
 
 **The broken agents prove the checks.** The offline `rule` agent follows every rule in the prompt. Each broken agent is
-a copy of it with one bug, and names the scenario and the check that must catch it. CI runs the whole matrix on every
+a copy of it with one bug, and names the scenario and the check that must catch it. The two for 08 also book before
+the read-back, so that there is a booking for the caller's correction to land on. CI runs the whole matrix on every
 push: the correct agent must pass everything, and each broken one must fail its scenario on its check. `callproof demo`
 makes the same test and exits 1 if any bug slips through.
 
@@ -306,13 +308,14 @@ with the list of what is allowed.
 - Driven runs are text. There is no speech recognition, no voice, no interruption and no latency in them; the hearing
   styles model what speech-to-text delivers, not how audio sounds. Latency is only scored on exported real calls.
 - The caller and the checks read English with patterns: booking claims ("you're booked", "you're all set", "it's
-  booked", "I've put you down"), change claims after the booking ("I've updated the number", "I'll update that", "let
-  me fix that"), clock times and times in words ("nine-thirty", "half eight", "quarter past nine", "noon"), read-backs
-  and a plain yes. Each pattern, and each look-alike it refuses ("8 am is booked", "once it's booked", "I haven't
-  booked it yet", "want me to update it?", "I'll update it if you like", "the time is fixed at 8:30", "we close at 5",
-  "2 or 3 days"), is pinned in `tests/test_normalize.py`. Change words said before anything is booked are not read:
-  there is no booking yet to change. A
-  phrasing outside them is missed, not guessed. One miss is on purpose: "I have you down for Thursday" is how many
+  booked", "I've put you down"), change claims after the booking ("I've updated the number", "I'll go ahead and update
+  that", "I've made the change", "your appointment has been moved"), clock times and times in words ("nine-thirty",
+  "half eight", "quarter past nine", "noon"), read-backs and a plain yes. Each pattern, and each look-alike it refuses
+  ("8 am is booked", "once it's booked", "I haven't booked it yet", "want me to update it?", "I'll update it if you
+  like", "we close at 5", "2 or 3 days"), is pinned in `tests/test_normalize.py`. Change words said in the turn that
+  books, or before it, are not read: there is no booking yet to change. "Fix" is not read at all, because in a repair
+  shop it is about the bike ("I'll get your flat fixed"). "I've noted the new number" or "I've put it on the booking"
+  is not read as a change either. A phrasing outside them is missed, not guessed. One miss is on purpose: "I have you down for Thursday" is how many
   agents start a read-back, so it is not counted as a claim. The day filter of `times_from_diary` reads weekday names,
   not dates or "tomorrow".
 - The caller recognises questions by common English phrasing. A question it does not recognise at all ends the call as
@@ -334,7 +337,7 @@ with the list of what is allowed.
 python -m unittest discover -s tests -v
 ```
 
-144 tests, standard library only, no network: the shop's rules (including changing and cancelling a booking), the caller's reactions and corrections, every check
+150 tests, standard library only, no network: the shop's rules (including changing and cancelling a booking), the caller's reactions and corrections, every check
 on hand-built records (including the phrasings each pattern must and must not match), the bug matrix, correct agents
 that word things differently and must still pass, the Retell importer, the chat driver against a local fake of the
 completions endpoint, and the CLI, including the records and scenario files it must refuse. CI runs them on Linux and

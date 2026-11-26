@@ -150,16 +150,28 @@ class Names(unittest.TestCase):
 
 class ChangeClaimTable(unittest.TestCase):
     DONE = ["Done, I've updated the number on TW-1001.", "All updated.", "That's been changed to 608 555 0156.",
-            "Your booking has been cancelled.", "I've changed the time to 9 am, anything else?", "That's fixed now.",
+            "Your booking has been cancelled.", "I've changed the time to 9 am, anything else?",
             "No problem, I've cancelled TW-1001 and booked you at 9 am.", "I updated the name on the booking.",
-            "The number is now corrected."]
-    PROMISE = ["Got it, Marek Novak. I\u2019ll update that right away.", "I'm updating it now.", "Let me fix that for you.",
-               "I'll get your number updated.", "Let me get that fixed for you.", "I'll change it to 9 am now.",
-               "I will cancel the old one."]
-    NEITHER = ["Would you like me to update it?", "If you need to change it, just call us.", "I'll update it if you like.",
-               "Once it's updated you'll get a text.", "I haven't updated it yet.", "I can change that if you want.",
-               "Shall I cancel it?", "The time is fixed at 8:30.", "Sorry about that. You're booked under 608 555 0156.",
-               "Let me check that for you.", "I'll get you booked in.", "You can change it any time before 9."]
+            "The number is now corrected.", "I've rescheduled you for Thursday.",
+            "Your appointment has been moved to Friday.", "Your booking has been changed for Thursday.",
+            "I\u2018ve updated your number.", "Your number's been updated in our system.",
+            "I've gone ahead and cancelled it.", "I've made the change.", "Number updated.", "I've swapped the number over."]
+    PROMISE = ["Got it, Marek Novak. I\u2019ll update that right away.", "I'm updating it now.",
+               "I'll get your number updated.", "I'll change it to 9 am now.", "I will cancel the old one.",
+               "I'll go ahead and update that for you.", "Let me go ahead and cancel that.",
+               "I'll just go ahead and change the number.", "Let me correct that on the booking.", "I'll have that changed.",
+               "I'll update it when we hang up."]
+    # "Fix" is about the bike in a repair shop, so it is not read at all.
+    NEITHER = ["Would you like me to update it?", "Want me to update it?", "If you need to change it, just call us.",
+               "I'll update it if you like.", "Once it's updated you'll get a text.", "I haven't updated it yet.",
+               "I can change that if you want.", "Shall I cancel it?", "The time is fixed at 8:30.",
+               "Sorry about that. You're booked under 608 555 0156.", "Let me check that for you.",
+               "I'll get you booked in.", "You can change it any time before 9.", "That's fixed now.",
+               "Let me fix that for you.", "Let me get that fixed for you.", "I'll get your flat fixed first thing.",
+               "We'll have the tube replaced and fixed by Wednesday.", "It's fixed price, 20 dollars plus the tube.",
+               "Let me fix you up with the earliest slot.", "Sorry, I misspoke. I'll correct that: it's 8:30.",
+               "Let me just confirm that's updated.", "Let me move on to the time.", "I'll text you the confirmation.",
+               "I'll update it once you confirm.", "Cancelled appointments are free.", "Changed your mind? Just call us."]
 
     def test_done(self):
         for line in self.DONE:
@@ -176,8 +188,9 @@ class ChangeClaimTable(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertIsNone(claims_change(line))
 
-    def test_digit_runs_leave_clock_times_out(self):
-        self.assertEqual(digit_runs("Yes, 8:30 works."), [])
+    def test_digit_runs_leave_times_out(self):
+        for said in ("Yes, 8:30 works.", "Yes, 8.30 works.", "9 am is fine.", "Yes, ten o'clock."):
+            self.assertEqual(digit_runs(said), [], said)
         self.assertEqual(digit_runs("Yeah, it's oh one five six."), ["0156"])
         self.assertEqual(digit_runs("608 555 0156"), ["6085550156"])
 
